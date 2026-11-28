@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Merges mcpServers from mcp.json into generated Claude Code, Cursor, and OpenCode MCP configs.
+# Merges mcpServers from mcp.json into Claude Code, Cursor, OpenCode, and Pi MCP configs.
 # Run this after editing mcp.json to sync MCP servers into local application configs.
 set -euo pipefail
 
@@ -8,6 +8,7 @@ MCP_FILE="$REPO_DIR/mcp.json"
 CLAUDE_FILE="$REPO_DIR/.claude.json"
 CURSOR_FILE="$REPO_DIR/.cursor.mcp.json"
 OPENCODE_FILE="$REPO_DIR/.opencode.mcp.json"
+PI_FILE="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/mcp.json"
 
 if [ ! -f "$MCP_FILE" ]; then
     echo "ERROR: $MCP_FILE not found"
@@ -64,4 +65,10 @@ OPENCODE_SERVERS=$(jq '
 jq -n --argjson servers "$OPENCODE_SERVERS" \
     '{"$schema": "https://opencode.ai/config.json", "mcp": $servers}' > "$OPENCODE_FILE"
 
-echo "Updated $CLAUDE_FILE, $CURSOR_FILE, and $OPENCODE_FILE with MCP servers from ${SOURCES[*]}"
+PI_SERVERS=$(jq 'with_entries(.key |= gsub("[^A-Za-z0-9_-]+"; "-"))' <<< "$CURSOR_SERVERS")
+mkdir -p "$(dirname "$PI_FILE")"
+[ -f "$PI_FILE" ] || echo '{}' > "$PI_FILE"
+jq --argjson servers "$PI_SERVERS" '.mcpServers = $servers' "$PI_FILE" > "${PI_FILE}.tmp"
+mv "${PI_FILE}.tmp" "$PI_FILE"
+
+echo "Updated $CLAUDE_FILE, $CURSOR_FILE, $OPENCODE_FILE, and $PI_FILE with MCP servers from ${SOURCES[*]}"

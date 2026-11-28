@@ -1,6 +1,6 @@
 # AI Rules
 
-Custom rules and commands for AI coding assistants including Claude Code, Cursor, OpenCode, and ChatGPT.
+Custom rules and commands for AI coding assistants including Claude Code, Cursor, OpenCode, Pi, and ChatGPT.
 
 ## Contents
 
@@ -48,11 +48,11 @@ The easiest way to configure all supported assistants is to run the install scri
 git clone https://github.com/jkhines/ai-rules.git ~/src/ai-rules
 cd ~/src/ai-rules
 
-# Link rules, skills, hooks, and MCP servers for Claude Code, Cursor, and OpenCode
+# Configure Claude Code, Cursor, OpenCode, and Pi
 ./install.sh
 ```
 
-To add MCP servers or skills that must stay out of this repository, pass them to `install.sh` in two environment variables. `MCP_EXTRA_SOURCES` lists extra `mcp.json` files, and `SKILL_EXTRA_DIRS` lists extra folders of skills. Both take colon-separated absolute paths. A later run without the variables drops the extra MCP servers and the OpenCode adapters for the extra skills, so run the extra repository's installer instead of `install.sh`.
+To add MCP servers or skills that must stay out of this repository, pass them to `install.sh` in two environment variables. `MCP_EXTRA_SOURCES` lists extra `mcp.json` files, and `SKILL_EXTRA_DIRS` lists extra folders of skills. Both take colon-separated absolute paths. A later run without the variables drops the extra servers from the managed MCP configurations, including Pi, and drops the OpenCode adapters for the extra skills. Run the extra repository's installer instead of `install.sh`.
 
 After a change to `install.sh`, run `tests/install-test.sh`. It installs a copy of this repository into a temporary home directory and checks the result.
 
@@ -91,6 +91,12 @@ OpenCode loads its configuration once at startup, so restart it after a rerun.
 
 The output-conformance hook does not carry over. It is registered as a Claude Code `UserPromptSubmit` hook, and OpenCode publishes no equivalent hook for a plugin to append context to each prompt.
 
+### Pi
+
+Install the [Pi command-line tool](https://pi.dev) separately. `install.sh` writes global rules to `~/.pi/agent/AGENTS.md`, links skills into `~/.pi/agent/skills/`, and replaces the `mcpServers` map in `~/.pi/agent/mcp.json` from the same sources used for the other assistants. Other keys in that file are preserved. Pi requires server names without spaces, so Microsoft 365 appears as `Microsoft-365`.
+
+If you set `PI_CODING_AGENT_DIR`, the installer and rules builder use that directory instead. Restart Pi or run `/reload` after a change.
+
 ### ChatGPT
 
 [ChatGPT](https://chat.openai.com/) does not support file-based configuration. Instead, copy rules into the Custom Instructions setting:
@@ -104,7 +110,7 @@ The output-conformance hook does not carry over. It is registered as a Claude Co
 
 ## Global rules file
 
-`scripts/build-rules.sh` writes `~/.claude/CLAUDE.md` and `~/.config/opencode/AGENTS.md` as read-only copies, not links. Each copy holds `AGENTS.md`, then every Markdown file in `~/.config/agent-rules/append.d/`, in name order, with nothing added between them. Put only rules in an appended file, because every line loads into every session.
+`scripts/build-rules.sh` writes `~/.claude/CLAUDE.md`, `~/.config/opencode/AGENTS.md`, and `~/.pi/agent/AGENTS.md` as read-only copies, not links. Each copy holds `AGENTS.md`, then every Markdown file in `~/.config/agent-rules/append.d/`, in name order, with nothing added between them. Put only rules in an appended file, because every line loads into every session.
 
 - To add rules that must stay out of this repository, link a file into `~/.config/agent-rules/append.d/` and rerun `scripts/build-rules.sh`.
 - To change the rules, edit `AGENTS.md` or the appended file, never the copy. The copy is read-only, so an edit to it fails instead of being lost on the next build.
@@ -114,7 +120,7 @@ The output-conformance hook does not carry over. It is registered as a Claude Co
 
 ## Keeping Rules Updated
 
-Pulling updates from this repository updates your configurations for Claude Code, Cursor, and OpenCode: skills and hooks through their links, and the global rules file through the `post-merge` hook. Note that when adding new skills or updating MCP servers, you should re-run `./install.sh`.
+Pulling updates from this repository updates your configurations for Claude Code, Cursor, OpenCode, and Pi: skills and hooks through their links, and the global rules file through the `post-merge` hook. Note that when adding new skills or updating MCP servers, you should re-run `./install.sh`.
 
 ```bash
 cd ~/src/ai-rules

@@ -2,6 +2,7 @@
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PI_AGENT_DIR="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"
 
 # Skills come from this repository and from every folder in SKILL_EXTRA_DIRS (colon-separated absolute
 # paths). Another repository passes its skill folders here instead of copying this script's install code.
@@ -200,9 +201,13 @@ for dir in "${SKILL_DIRS[@]}"; do
     link "$dir" "$HOME/.cursor/skills/$(basename "$dir")"
 done
 
-# Global rules: ~/.claude/CLAUDE.md and ~/.config/opencode/AGENTS.md are read-only copies of AGENTS.md
-# plus every file in ~/.config/agent-rules/append.d/. The post-commit and post-merge hooks rerun this
-# script, so a committed or pulled AGENTS.md change takes effect at once.
+mkdir -p "$PI_AGENT_DIR/skills"
+cleanup_repo_symlinks "$PI_AGENT_DIR/skills"
+for dir in "${SKILL_DIRS[@]}"; do
+    link "$dir" "$PI_AGENT_DIR/skills/$(basename "$dir")"
+done
+
+# The global rules builder writes read-only copies for Claude Code, OpenCode, and Pi.
 "$REPO_DIR/scripts/build-rules.sh"
 
 # ~/.config/opencode
