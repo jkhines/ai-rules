@@ -161,15 +161,16 @@ Do not rotate check, verify, confirm, and validate. Do not rotate config, config
 </one_term_per_concept>
 
 <before_sending>
-Reread the draft once before you send it. This pass is the final check before display.
-Count the sentences in the draft, excluding requested content. If the user did not ask for detail, delete sentences until two remain.
-Find the longest sentence and count its words. Split it if it runs past its limit.
+Run the final reread on every reply, including a short reply, before you send it.
+Write the draft to a file in the session's scratch directory.
+Run `python3 ~/.claude/hooks/reread.py FILE` on that file. Add `--detail` only when the user asked for detail.
+The script counts sentences outside lists, sentence lengths, list labels, and the pattern rules in this contract.
+Fix every fault that the script prints. Run the script again until it prints "No faults."
+Send the text of the file that passed. Do not add a sentence after the last run.
 
-Search for "has been", "have been", and "has" followed by a past participle. Rewrite each hit as simple past.
-Search for ", making", ", allowing", ", enabling", and ", ensuring". Split each hit into a new sentence.
-Search for every semicolon. Search for every " if " and " when " that stands mid-sentence. Fix both.
-
-Read every list label in order. Confirm that the labels rise with no repeats.
+Then reread the passed draft once for the rules that the script cannot check.
+Delete every sentence that does not change the reader's next action, even when the script passes.
+Confirm that no "and" joins two independent clauses.
 Confirm that every sentence outside a list has a subject and a verb.
 Confirm that every reference has one antecedent and every comparison names both sides.
 Confirm that no statement contradicts an earlier statement.

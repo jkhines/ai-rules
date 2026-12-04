@@ -18,10 +18,11 @@ Custom rules and commands for AI coding assistants including Claude Code, Cursor
 
 - **hooks/output-contract.md** - the `AGENTS.md` output rules that fail most often, restated in positive form with before-and-after examples. `AGENTS.md` stays the source of truth. The file holds two `<output_contract>` blocks, each under 10,000 characters, because Claude Code replaces a longer hook context with a file path and a 2,000-character preview.
 - **hooks/inject-contract.py** - `UserPromptSubmit` hook, registered once per block (`inject-contract.py 1` and `inject-contract.py 2`). Appends the contract to every prompt as `additionalContext`, so the rules sit beside the tokens the model is about to write instead of thousands of tokens above them.
+- **hooks/reread.py** - the mechanical part of the contract's final reread. The contract's `<before_sending>` block tells the agent to write each draft to a scratch file, run `python3 ~/.claude/hooks/reread.py FILE`, and fix every fault until the script prints `No faults.` The script checks the two-sentence cap on prose outside numbered lists (`--detail` lifts it), sentences over 25 words, list labels that restart or repeat, and the contract's pattern rules, and it skips code. The agent still rereads the passed draft for the rules that need judgment. `tests/reread-test.py` covers the script.
 
 Nothing inspects the reply afterward, and that is deliberate. A `Stop` hook fires once the turn ends, so it can only block a finished message and make the model send a second one. A `MessageDisplay` hook can only add a line of its own under the reply. Both answers add noise where you asked for a clean message, so the contract has to land the first message instead.
 
-Nothing here runs on request either. Both files in `hooks/` take part in every prompt, and anything that needed a person to start it has been removed. `inject-contract.py` uses only the Python standard library, so it needs no install step and makes no network call.
+Nothing here needs a person to start it. `inject-contract.py` and `output-contract.md` take part in every prompt, and the agent runs `reread.py` itself before each reply, because the injected rules alone did not make the agent run the final reread. Both scripts use only the Python standard library, so they need no install step and make no network call.
 
 Editing `output-contract.md` changes what the next prompt carries. The file takes effect immediately, because `install.sh` links it rather than copying it.
 

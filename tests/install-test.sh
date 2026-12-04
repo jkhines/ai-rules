@@ -78,7 +78,15 @@ test_pi_receives_global_rules_and_skills() {
         fail "Pi does not have the humanize skill link"
 }
 
+test_reread_script_is_linked_for_the_contract() {
+    fresh_repo
+    install
+    [ "$(readlink "$WORK/home/.claude/hooks/reread.py")" = "$WORK/ai-rules/hooks/reread.py" ] ||
+        fail "the reread script that the contract names is not linked into ~/.claude/hooks"
+}
+
 test_pi_receives_global_rules_and_skills
+test_reread_script_is_linked_for_the_contract
 test_public_mcp_servers_include_microsoft_365
 test_extra_skill_dirs_are_installed
 test_deleted_extra_skill_is_removed

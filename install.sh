@@ -156,10 +156,12 @@ link "$REPO_DIR/scripts/claude-statusline.js" "$STATUSLINE_LINK"
 # No Stop hook and no MessageDisplay hook. A Stop hook can only block a finished turn, which makes
 # the model send a second message, and a MessageDisplay hook can only add a note under the reply.
 # The first message has to be right instead, so UserPromptSubmit is the only registration here.
+# reread.py is not registered as a hook. The contract tells the agent to run it on each draft
+# before sending, so the final reread happens before the first message instead of after it.
 HOOKS_DIR="$HOME/.claude/hooks"
 mkdir -p "$HOOKS_DIR"
 cleanup_repo_symlinks "$HOOKS_DIR"
-for hook in inject-contract.py output-contract.md; do
+for hook in inject-contract.py output-contract.md reread.py; do
     link "$REPO_DIR/hooks/$hook" "$HOOKS_DIR/$hook"
 done
 
