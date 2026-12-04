@@ -65,8 +65,8 @@ test_deleted_extra_skill_is_removed() {
         "$WORK/home/.pi/agent/skills/extra-skill" "$WORK/home/.config/opencode/commands/extra-skill.md"; do
         { [ -e "$dest" ] || [ -L "$dest" ]; } && fail "$dest remains after its skill was deleted"
     done
-    [ -L "$WORK/home/.claude/skills/humanize" ] || fail "a repository skill link is missing after the rerun"
-    [ -L "$WORK/home/.pi/agent/skills/humanize" ] || fail "a Pi skill link is missing after the rerun"
+    [ -L "$WORK/home/.claude/skills/masticulate" ] || fail "a repository skill link is missing after the rerun"
+    [ -L "$WORK/home/.pi/agent/skills/masticulate" ] || fail "a Pi skill link is missing after the rerun"
 }
 
 test_pi_receives_global_rules_and_skills() {
@@ -74,8 +74,8 @@ test_pi_receives_global_rules_and_skills() {
     install
     cmp -s "$WORK/ai-rules/AGENTS.md" "$WORK/home/.pi/agent/AGENTS.md" ||
         fail "Pi does not have the generated global rules"
-    [ "$(readlink "$WORK/home/.pi/agent/skills/humanize")" = "$WORK/ai-rules/skills/humanize/" ] ||
-        fail "Pi does not have the humanize skill link"
+    [ "$(readlink "$WORK/home/.pi/agent/skills/masticulate")" = "$WORK/ai-rules/skills/masticulate/" ] ||
+        fail "Pi does not have the masticulate skill link"
 }
 
 test_reread_script_is_linked_for_the_contract() {
@@ -96,8 +96,27 @@ test_stop_hook_is_registered_once() {
         fail "settings.json does not register the Stop hook exactly once after two installs"
 }
 
+test_contract_loads_at_session_start_and_only_the_length_cap_repeats() {
+    fresh_repo
+    local settings="$WORK/home/.claude/settings.json"
+    local inject="python3 \"$WORK/home/.claude/hooks/inject-contract.py\""
+    # An earlier install registered both contract blocks on every prompt.
+    mkdir -p "$WORK/home/.claude"
+    jq -n --arg one "$inject 1" --arg two "$inject 2" \
+        '{hooks: {UserPromptSubmit: [{hooks: [{type: "command", command: $one}, {type: "command", command: $two}]}]}}' \
+        > "$settings"
+    install
+    install
+    local contract='[.[]?.hooks[].command | select(contains("inject-contract.py"))]'
+    jq -e --arg one "$inject 1" --arg two "$inject 2" "(.hooks.SessionStart | $contract) == [\$one, \$two]" "$settings" >/dev/null ||
+        fail "settings.json does not register both contract blocks exactly once as SessionStart hooks"
+    jq -e --arg cap "$inject length_cap" "(.hooks.UserPromptSubmit | $contract) == [\$cap]" "$settings" >/dev/null ||
+        fail "settings.json does not register only the length cap as the UserPromptSubmit hook"
+}
+
 test_pi_receives_global_rules_and_skills
 test_stop_hook_is_registered_once
+test_contract_loads_at_session_start_and_only_the_length_cap_repeats
 test_reread_script_is_linked_for_the_contract
 test_public_mcp_servers_include_microsoft_365
 test_extra_skill_dirs_are_installed

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Behavior tests for hooks/check-reply.py, run as Claude Code runs a Stop hook."""
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -12,11 +13,12 @@ CLEAN = "The migration is complete. All 14 tables use the new index."
 FAULTY = "The migration has finished; all 14 tables use the new index."
 
 
-def stop(message, **fields):
+def stop(message, log=None, **fields):
     event = {"hook_event_name": "Stop", "stop_hook_active": False, "last_assistant_message": message, **fields}
     return subprocess.run(
         [sys.executable, "-I", str(SCRIPT)],
         input=json.dumps(event), capture_output=True, text=True,
+        env={**os.environ, "CLAUDE_REPLY_FAULT_LOG": str(log or os.devnull)},
     )
 
 
@@ -61,6 +63,26 @@ class CheckReply(unittest.TestCase):
                     self.assertIn(expected, json.loads(result.stdout)["reason"])
                 else:
                     self.assertEqual(result.stdout.strip(), "")
+
+    def test_each_checked_reply_adds_one_record_to_the_fault_log(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / "logs" / "reply-faults.jsonl"
+            stop(FAULTY, log=log, session_id="abc")
+            stop(CLEAN, log=log, session_id="abc")
+            first, second = [json.loads(line) for line in log.read_text().splitlines()]
+        self.assertEqual(first["session"], "abc")
+        self.assertFalse(first["rewrite"])
+        self.assertTrue(any(fault.startswith("semicolon") for fault in first["faults"]))
+        self.assertEqual(second["faults"], [])
+
+    def test_rewrite_is_logged_with_its_remaining_faults(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / "reply-faults.jsonl"
+            result = stop(FAULTY, log=log, stop_hook_active=True)
+            entry = json.loads(log.read_text())
+        self.assertEqual(result.stdout.strip(), "")
+        self.assertTrue(entry["rewrite"])
+        self.assertTrue(any(fault.startswith("semicolon") for fault in entry["faults"]))
 
 
 if __name__ == "__main__":

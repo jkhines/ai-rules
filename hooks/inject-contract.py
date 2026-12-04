@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
-"""UserPromptSubmit hook: restate the output contract at generation time.
+"""Context hook: load the output contract once per session and repeat its length cap on every prompt.
 
-AGENTS.md (linked to ~/.claude/CLAUDE.md) loads once, at the top of the context window, where a long
-session buries it. This hook appends the same rules in positive form to every prompt, so they sit next
-to the tokens the model is about to generate. Pure standard library, so the hook needs no install step.
+AGENTS.md (copied to ~/.claude/CLAUDE.md) loads once, at the top of the context window, where a long
+session buries it. This hook restates the rules that fail most often in positive form. Pure standard
+library, so the hook needs no install step.
+
+settings.json registers this script three times. `inject-contract.py 1` and `inject-contract.py 2`
+are SessionStart hooks, so a session holds one copy of each <output_contract> block, and Claude Code
+adds the blocks again after a compaction. `inject-contract.py length_cap` is a UserPromptSubmit
+hook that repeats only the <length_cap> block, so the cap sits next to the tokens the model is about
+to generate without adding the whole contract to the context on every prompt.
 
 Claude Code replaces any additionalContext string over 10,000 characters with a file path and a
-2,000-character preview, and it measures each hook's string on its own. The contract is therefore
-written as two <output_contract> blocks, and settings.json registers this script twice, once per
-block: `inject-contract.py 1` and `inject-contract.py 2`. Each block must stay under the cap.
+2,000-character preview, and it measures each hook's string on its own. Each block must stay under the cap.
 """
 import json
 import re
@@ -20,25 +24,33 @@ CAP = 10_000
 BLOCK = re.compile(r"<output_contract\b.*?</output_contract>", re.S)
 
 
+def select(contract, part):
+    """Return the numbered <output_contract> block, or the block inside the named tag."""
+    if part.isdigit():
+        blocks = BLOCK.findall(contract)
+        return blocks[int(part) - 1].strip() if 1 <= int(part) <= len(blocks) else ""
+    found = re.search(rf"<{re.escape(part)}>.*?</{re.escape(part)}>", contract, re.S)
+    return found.group(0) if found else ""
+
+
 def main():
     try:
-        json.load(sys.stdin)
+        event = json.load(sys.stdin)
     except (json.JSONDecodeError, ValueError):
         return
-    part = int(sys.argv[1]) if len(sys.argv) > 1 else 1
+    part = sys.argv[1] if len(sys.argv) > 1 else "1"
     try:
-        blocks = BLOCK.findall(CONTRACT.read_text())
+        text = select(CONTRACT.read_text(), part)
     except OSError:
         return  # A missing contract must never block the prompt.
-    if part < 1 or part > len(blocks):
+    if not text:
         return
-    text = blocks[part - 1].strip()
     if len(text) > CAP:
         print(f"output-contract.md block {part} is {len(text)} characters; Claude Code truncates it above {CAP}.", file=sys.stderr)
     print(json.dumps({
         "suppressOutput": True,
         "hookSpecificOutput": {
-            "hookEventName": "UserPromptSubmit",
+            "hookEventName": event.get("hook_event_name") or "UserPromptSubmit",
             "additionalContext": text,
         },
     }))

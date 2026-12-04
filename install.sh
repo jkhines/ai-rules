@@ -150,12 +150,12 @@ STATUSLINE_LINK="$HOME/.claude/statusline.js"
 link "$REPO_DIR/scripts/claude-statusline.js" "$STATUSLINE_LINK"
 
 # Output-conformance hooks: link the scripts, then register them.
-# CLAUDE.md loads once at the top of the context window, so a long session buries it, and
-# UserPromptSubmit restates the contract next to the tokens being generated.
+# SessionStart loads the whole contract once per session and again after each compaction, so a
+# session holds one copy instead of one copy per prompt. UserPromptSubmit repeats only the
+# contract's <length_cap> block next to the tokens being generated.
 #
-# The contract tells the agent to run reread.py on each draft before sending. The Stop hook,
-# check-reply.py, runs the same checks on the finished reply and blocks the stop once when the
-# reply has faults. The faulty reply stays on screen above the corrected reply.
+# The Stop hook, check-reply.py, runs the reread.py checks on the finished reply and blocks the
+# stop once when the reply has faults. The faulty reply stays on screen above the corrected reply.
 HOOKS_DIR="$HOME/.claude/hooks"
 mkdir -p "$HOOKS_DIR"
 cleanup_repo_symlinks "$HOOKS_DIR"
@@ -168,6 +168,7 @@ done
 INJECT_CMD="python3 \"$HOOKS_DIR/inject-contract.py\""
 INJECT_CMD_1="$INJECT_CMD 1"
 INJECT_CMD_2="$INJECT_CMD 2"
+REMIND_CMD="$INJECT_CMD length_cap"
 STOP_CMD="python3 \"$HOOKS_DIR/check-reply.py\""
 
 CLAUDE_SETTINGS="$HOME/.claude/settings.json"
@@ -177,13 +178,17 @@ if command -v jq >/dev/null 2>&1; then
         --arg inject "$INJECT_CMD" \
         --arg inject1 "$INJECT_CMD_1" \
         --arg inject2 "$INJECT_CMD_2" \
+        --arg remind "$REMIND_CMD" \
         --arg stop "$STOP_CMD" \
         '
         # Drop any earlier registration of the same command so reruns do not stack duplicates.
         def prune($cmd): map(select([.hooks[]?.command] | index($cmd) | not));
         .statusLine = {"type": "command", "command": $cmd}
         | .hooks //= {}
-        | .hooks.UserPromptSubmit = ((.hooks.UserPromptSubmit // []) | prune($inject) | prune($inject1) | prune($inject2))
+        # An earlier install registered both contract blocks on every prompt, so prune them there.
+        | .hooks.UserPromptSubmit = ((.hooks.UserPromptSubmit // []) | prune($inject) | prune($inject1) | prune($inject2) | prune($remind))
+            + [{"hooks": [{"type": "command", "command": $remind, "timeout": 5}]}]
+        | .hooks.SessionStart = ((.hooks.SessionStart // []) | prune($inject1) | prune($inject2))
             + [{"hooks": [{"type": "command", "command": $inject1, "timeout": 5},
                           {"type": "command", "command": $inject2, "timeout": 5}]}]
         | .hooks.Stop = ((.hooks.Stop // []) | prune($stop))
@@ -192,7 +197,7 @@ if command -v jq >/dev/null 2>&1; then
         "$CLAUDE_SETTINGS" > "${CLAUDE_SETTINGS}.tmp"
     mv "${CLAUDE_SETTINGS}.tmp" "$CLAUDE_SETTINGS"
     echo "Configured statusLine in $CLAUDE_SETTINGS -> $STATUSLINE_LINK"
-    echo "Registered the two UserPromptSubmit hook commands and the Stop hook command in $CLAUDE_SETTINGS"
+    echo "Registered the SessionStart, UserPromptSubmit, and Stop hook commands in $CLAUDE_SETTINGS"
 else
     echo "WARN: jq not found; skipping statusLine and hook configuration in $CLAUDE_SETTINGS"
 fi

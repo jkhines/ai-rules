@@ -14,16 +14,22 @@ Custom rules and commands for AI coding assistants including Claude Code, Cursor
 
 ### Output-conformance hooks
 
-`AGENTS.md` (copied to `~/.claude/CLAUDE.md`) loads once, at the top of the context window, so a long session buries it and the model drifts back to preambles, em dashes, and flagged vocabulary. Two hooks close that gap without asking you anything. `install.sh` links the files into `~/.claude/hooks/`, registers `inject-contract.py` twice in `~/.claude/settings.json` (once per contract block), and registers `check-reply.py` as a `Stop` hook.
+`AGENTS.md` (copied to `~/.claude/CLAUDE.md`) loads once, at the top of the context window, so a long session buries it and the model drifts back to preambles, em dashes, and flagged vocabulary. Three hooks close that gap without asking you anything. `install.sh` links the files into `~/.claude/hooks/`, then registers `inject-contract.py` in `~/.claude/settings.json` as a `SessionStart` hook (once per contract block) and as a `UserPromptSubmit` hook, and registers `check-reply.py` as a `Stop` hook.
 
 - **hooks/output-contract.md** - the `AGENTS.md` output rules that fail most often, restated in positive form with before-and-after examples. `AGENTS.md` stays the source of truth. The file holds two `<output_contract>` blocks, each under 10,000 characters, because Claude Code replaces a longer hook context with a file path and a 2,000-character preview.
-- **hooks/inject-contract.py** - `UserPromptSubmit` hook, registered once per block (`inject-contract.py 1` and `inject-contract.py 2`). Appends the contract to every prompt as `additionalContext`, so the rules sit beside the tokens the model is about to write instead of thousands of tokens above them.
-- **hooks/reread.py** - the mechanical part of the contract's final reread. The contract's `<before_sending>` block tells the agent to write each draft to a scratch file, run `python3 ~/.claude/hooks/reread.py FILE`, and fix every fault until the script prints `No faults.` The script checks the two-sentence cap on prose outside numbered lists (`--detail` lifts it), sentences over 25 words, list labels that restart or repeat, and the contract's pattern rules, and it skips code. The agent still rereads the passed draft for the rules that need judgment. `tests/reread-test.py` covers the script.
+- **hooks/inject-contract.py** - context hook with two registrations. As a `SessionStart` hook (`inject-contract.py 1` and `inject-contract.py 2`), it adds both contract blocks when a session starts, resumes, or clears, and again after each compaction, so a session holds one copy of the contract instead of one copy per prompt. As a `UserPromptSubmit` hook (`inject-contract.py length_cap`), it appends only the contract's `<length_cap>` block to every prompt, so the two-sentence cap sits beside the tokens the model is about to write. `tests/inject-contract-test.py` covers the script.
 - **hooks/check-reply.py** - `Stop` hook. Runs the `reread.py` checks on `last_assistant_message`. When the reply has faults, the hook returns `decision: "block"` with the faults as the reason, and the agent sends the whole reply again. The faulty reply stays on screen above the corrected reply. The hook blocks once per turn: when `stop_hook_active` is true, it lets Claude stop, so a rewrite that still has faults does not start a chain of replies. When the user's last prompt in the transcript asks for detail, depth, or a full explanation, the hook lifts the two-sentence cap, as `--detail` does. `tests/check-reply-test.py` covers the script.
+- **hooks/reread.py** - the checks that the `Stop` hook runs, also usable from the command line as `python3 ~/.claude/hooks/reread.py FILE`. The script checks the two-sentence cap on prose outside numbered lists (`--detail` lifts it), sentences over 25 words, list labels that restart or repeat, and the contract's pattern rules, and it skips code. `tests/reread-test.py` covers the script.
 
-Nothing here needs a person to start it. `inject-contract.py` and `output-contract.md` take part in every prompt, `check-reply.py` checks every finished reply, and the agent runs `reread.py` itself before each reply, because the injected rules alone did not make the agent run the final reread. All three scripts use only the Python standard library, so they need no install step and make no network call.
+Nothing here needs a person to start it, and the agent spends no tool call on the checks: a reply that passes costs nothing, and a reply with faults costs one rewrite. All three scripts use only the Python standard library, so they need no install step and make no network call.
 
-Editing `output-contract.md` changes what the next prompt carries. The file takes effect immediately, because `install.sh` links it rather than copying it.
+`check-reply.py` appends one JSON line per checked reply to `~/.claude/reply-faults.jsonl` (set `CLAUDE_REPLY_FAULT_LOG` to move it), with the session, whether the reply was a rewrite, and each fault. The share of first replies with faults is the block rate. Measure it before and after any change to the contract or the hooks:
+
+```bash
+jq -s 'map(select(.rewrite | not)) | {replies: length, blocked: map(select(.faults != [])) | length}' ~/.claude/reply-faults.jsonl
+```
+
+Editing `output-contract.md` changes what the next session and the next prompt carry. The file takes effect immediately, because `install.sh` links it rather than copying it.
 
 ### Skills
 - **skills/agent-instructions/** - The AGENTS.md open standard for portable AI agent instructions.
@@ -90,7 +96,7 @@ opencode mcp list
 
 OpenCode loads its configuration once at startup, so restart it after a rerun.
 
-The output-conformance hook does not carry over. It is registered as a Claude Code `UserPromptSubmit` hook, and OpenCode publishes no equivalent hook for a plugin to append context to each prompt.
+The output-conformance hooks do not carry over. They are registered as Claude Code `SessionStart`, `UserPromptSubmit`, and `Stop` hooks, and OpenCode publishes no equivalent hook for a plugin to append context to each prompt.
 
 ### Pi
 

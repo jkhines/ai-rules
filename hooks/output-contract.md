@@ -1,7 +1,6 @@
 <output_contract part="1 of 2">
-Apply this contract to the reply you are about to write.
+Apply this contract to every reply in this session.
 This file holds the rules that fail most often.
-The repeated rules bind at generation time, at the end of the context window.
 Accuracy of the main answer beats brevity. The one-sentence explanation limit beats completeness, caveats, source notes, and sentence shape.
 
 <answer_first>
@@ -159,23 +158,6 @@ Keep quantities and referents stable. Identify which item a later sentence descr
 Pick one word for each concept. Keep the same word for the whole reply.
 Do not rotate check, verify, confirm, and validate. Do not rotate config, configuration, and settings.
 </one_term_per_concept>
-
-<before_sending>
-Run the final reread on every reply, including a short reply, before you send it.
-Write the draft to a file in the session's scratch directory.
-Run `python3 ~/.claude/hooks/reread.py FILE` on that file. Add `--detail` only when the user asked for detail.
-The script counts sentences outside lists, sentence lengths, list labels, and the pattern rules in this contract.
-Fix every fault that the script prints. Run the script again until it prints "No faults."
-Send the text of the file that passed. Do not add a sentence after the last run.
-
-Then reread the passed draft once for the rules that the script cannot check.
-Delete every sentence that does not change the reader's next action, even when the script passes.
-Confirm that no "and" joins two independent clauses.
-Confirm that every sentence outside a list has a subject and a verb.
-Confirm that every reference has one antecedent and every comparison names both sides.
-Confirm that no statement contradicts an earlier statement.
-Confirm that every word is literal and every referent is named. Do not skip this check for short sentences.
-</before_sending>
 
 <examples>
 <example>

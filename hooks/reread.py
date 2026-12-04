@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the mechanical part of the output contract's final reread on a draft reply.
+"""Check a reply against the mechanical rules of the output contract. The Stop hook, check-reply.py, imports faults().
 
 Usage: reread.py [--detail] [FILE]   (reads standard input when FILE is absent)
 Prints one line per fault and exits 1, or prints "No faults." and exits 0.
