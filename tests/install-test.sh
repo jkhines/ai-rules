@@ -85,7 +85,19 @@ test_reread_script_is_linked_for_the_contract() {
         fail "the reread script that the contract names is not linked into ~/.claude/hooks"
 }
 
+test_stop_hook_is_registered_once() {
+    fresh_repo
+    install
+    install
+    local settings="$WORK/home/.claude/settings.json"
+    [ "$(readlink "$WORK/home/.claude/hooks/check-reply.py")" = "$WORK/ai-rules/hooks/check-reply.py" ] ||
+        fail "the Stop hook script is not linked into ~/.claude/hooks"
+    [ "$(jq '[.hooks.Stop[].hooks[] | select(.command | endswith("check-reply.py\""))] | length' "$settings")" = 1 ] ||
+        fail "settings.json does not register the Stop hook exactly once after two installs"
+}
+
 test_pi_receives_global_rules_and_skills
+test_stop_hook_is_registered_once
 test_reread_script_is_linked_for_the_contract
 test_public_mcp_servers_include_microsoft_365
 test_extra_skill_dirs_are_installed

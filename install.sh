@@ -149,19 +149,17 @@ done
 STATUSLINE_LINK="$HOME/.claude/statusline.js"
 link "$REPO_DIR/scripts/claude-statusline.js" "$STATUSLINE_LINK"
 
-# Output-conformance hook: link the scripts, then register the one that shapes generation.
+# Output-conformance hooks: link the scripts, then register them.
 # CLAUDE.md loads once at the top of the context window, so a long session buries it, and
 # UserPromptSubmit restates the contract next to the tokens being generated.
 #
-# No Stop hook and no MessageDisplay hook. A Stop hook can only block a finished turn, which makes
-# the model send a second message, and a MessageDisplay hook can only add a note under the reply.
-# The first message has to be right instead, so UserPromptSubmit is the only registration here.
-# reread.py is not registered as a hook. The contract tells the agent to run it on each draft
-# before sending, so the final reread happens before the first message instead of after it.
+# The contract tells the agent to run reread.py on each draft before sending. The Stop hook,
+# check-reply.py, runs the same checks on the finished reply and blocks the stop once when the
+# reply has faults. The faulty reply stays on screen above the corrected reply.
 HOOKS_DIR="$HOME/.claude/hooks"
 mkdir -p "$HOOKS_DIR"
 cleanup_repo_symlinks "$HOOKS_DIR"
-for hook in inject-contract.py output-contract.md reread.py; do
+for hook in inject-contract.py output-contract.md reread.py check-reply.py; do
     link "$REPO_DIR/hooks/$hook" "$HOOKS_DIR/$hook"
 done
 
@@ -170,6 +168,7 @@ done
 INJECT_CMD="python3 \"$HOOKS_DIR/inject-contract.py\""
 INJECT_CMD_1="$INJECT_CMD 1"
 INJECT_CMD_2="$INJECT_CMD 2"
+STOP_CMD="python3 \"$HOOKS_DIR/check-reply.py\""
 
 CLAUDE_SETTINGS="$HOME/.claude/settings.json"
 if command -v jq >/dev/null 2>&1; then
@@ -178,6 +177,7 @@ if command -v jq >/dev/null 2>&1; then
         --arg inject "$INJECT_CMD" \
         --arg inject1 "$INJECT_CMD_1" \
         --arg inject2 "$INJECT_CMD_2" \
+        --arg stop "$STOP_CMD" \
         '
         # Drop any earlier registration of the same command so reruns do not stack duplicates.
         def prune($cmd): map(select([.hooks[]?.command] | index($cmd) | not));
@@ -186,11 +186,13 @@ if command -v jq >/dev/null 2>&1; then
         | .hooks.UserPromptSubmit = ((.hooks.UserPromptSubmit // []) | prune($inject) | prune($inject1) | prune($inject2))
             + [{"hooks": [{"type": "command", "command": $inject1, "timeout": 5},
                           {"type": "command", "command": $inject2, "timeout": 5}]}]
+        | .hooks.Stop = ((.hooks.Stop // []) | prune($stop))
+            + [{"hooks": [{"type": "command", "command": $stop, "timeout": 10}]}]
         ' \
         "$CLAUDE_SETTINGS" > "${CLAUDE_SETTINGS}.tmp"
     mv "${CLAUDE_SETTINGS}.tmp" "$CLAUDE_SETTINGS"
     echo "Configured statusLine in $CLAUDE_SETTINGS -> $STATUSLINE_LINK"
-    echo "Registered the two UserPromptSubmit hook commands in $CLAUDE_SETTINGS"
+    echo "Registered the two UserPromptSubmit hook commands and the Stop hook command in $CLAUDE_SETTINGS"
 else
     echo "WARN: jq not found; skipping statusLine and hook configuration in $CLAUDE_SETTINGS"
 fi

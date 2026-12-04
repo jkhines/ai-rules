@@ -14,15 +14,14 @@ Custom rules and commands for AI coding assistants including Claude Code, Cursor
 
 ### Output-conformance hooks
 
-`AGENTS.md` (copied to `~/.claude/CLAUDE.md`) loads once, at the top of the context window, so a long session buries it and the model drifts back to preambles, em dashes, and flagged vocabulary. One hook closes that gap without asking you anything. `install.sh` links both files into `~/.claude/hooks/` and registers the script twice in `~/.claude/settings.json`, once per contract block.
+`AGENTS.md` (copied to `~/.claude/CLAUDE.md`) loads once, at the top of the context window, so a long session buries it and the model drifts back to preambles, em dashes, and flagged vocabulary. Two hooks close that gap without asking you anything. `install.sh` links the files into `~/.claude/hooks/`, registers `inject-contract.py` twice in `~/.claude/settings.json` (once per contract block), and registers `check-reply.py` as a `Stop` hook.
 
 - **hooks/output-contract.md** - the `AGENTS.md` output rules that fail most often, restated in positive form with before-and-after examples. `AGENTS.md` stays the source of truth. The file holds two `<output_contract>` blocks, each under 10,000 characters, because Claude Code replaces a longer hook context with a file path and a 2,000-character preview.
 - **hooks/inject-contract.py** - `UserPromptSubmit` hook, registered once per block (`inject-contract.py 1` and `inject-contract.py 2`). Appends the contract to every prompt as `additionalContext`, so the rules sit beside the tokens the model is about to write instead of thousands of tokens above them.
 - **hooks/reread.py** - the mechanical part of the contract's final reread. The contract's `<before_sending>` block tells the agent to write each draft to a scratch file, run `python3 ~/.claude/hooks/reread.py FILE`, and fix every fault until the script prints `No faults.` The script checks the two-sentence cap on prose outside numbered lists (`--detail` lifts it), sentences over 25 words, list labels that restart or repeat, and the contract's pattern rules, and it skips code. The agent still rereads the passed draft for the rules that need judgment. `tests/reread-test.py` covers the script.
+- **hooks/check-reply.py** - `Stop` hook. Runs the `reread.py` checks on `last_assistant_message`. When the reply has faults, the hook returns `decision: "block"` with the faults as the reason, and the agent sends the whole reply again. The faulty reply stays on screen above the corrected reply. The hook blocks once per turn: when `stop_hook_active` is true, it lets Claude stop, so a rewrite that still has faults does not start a chain of replies. When the user's last prompt in the transcript asks for detail, depth, or a full explanation, the hook lifts the two-sentence cap, as `--detail` does. `tests/check-reply-test.py` covers the script.
 
-Nothing inspects the reply afterward, and that is deliberate. A `Stop` hook fires once the turn ends, so it can only block a finished message and make the model send a second one. A `MessageDisplay` hook can only add a line of its own under the reply. Both answers add noise where you asked for a clean message, so the contract has to land the first message instead.
-
-Nothing here needs a person to start it. `inject-contract.py` and `output-contract.md` take part in every prompt, and the agent runs `reread.py` itself before each reply, because the injected rules alone did not make the agent run the final reread. Both scripts use only the Python standard library, so they need no install step and make no network call.
+Nothing here needs a person to start it. `inject-contract.py` and `output-contract.md` take part in every prompt, `check-reply.py` checks every finished reply, and the agent runs `reread.py` itself before each reply, because the injected rules alone did not make the agent run the final reread. All three scripts use only the Python standard library, so they need no install step and make no network call.
 
 Editing `output-contract.md` changes what the next prompt carries. The file takes effect immediately, because `install.sh` links it rather than copying it.
 
@@ -63,7 +62,7 @@ After a change to `install.sh`, run `tests/install-test.sh`. It installs a copy 
 [Claude Code](https://docs.anthropic.com/en/docs/claude-code) reads configuration from the `~/.claude/` directory and `~/.claude.json`. `install.sh` automatically:
 - Writes global rules to `~/.claude/CLAUDE.md` (see [Global rules file](#global-rules-file))
 - Symlinks all skills into `~/.claude/skills/`
-- Configures the custom statusline and output-conformance hook in `~/.claude/settings.json`
+- Configures the custom statusline and output-conformance hooks in `~/.claude/settings.json`
 - Links `~/.claude.json` to configure MCP servers from `mcp.json`
 
 ### Cursor
