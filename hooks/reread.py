@@ -3,14 +3,14 @@
 
 Usage: reread.py [--detail] [FILE]   (reads standard input when FILE is absent)
 Prints one line per fault and exits 1, or prints "No faults." and exits 0.
---detail lifts the two-sentence cap, for a reply to a request for detail.
+--detail lifts the three-sentence cap, for a reply to a request for detail.
 Numbered list items are requested content, so they do not count toward the cap.
 """
 import re
 import sys
 from pathlib import Path
 
-CAP = 2
+CAP = 3
 MAX_WORDS = 40
 FENCED_CODE = re.compile(r"^\s*```.*?^\s*```[^\n]*$", re.S | re.M)
 INLINE_CODE = re.compile(r"`[^`\n]+`")

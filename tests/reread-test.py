@@ -20,10 +20,14 @@ class Reread(unittest.TestCase):
         result = reread("The migration is complete. All 14 tables use the new index.\n")
         self.assertEqual(result.returncode, 0, result.stdout)
 
-    def test_third_prose_sentence_is_a_fault(self):
+    def test_three_prose_sentences_are_allowed(self):
         result = reread("The build passed. The tests passed. The deploy finished.\n")
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_fourth_prose_sentence_is_a_fault(self):
+        result = reread("The build passed. The tests passed. The deploy finished. The alarm stayed quiet.\n")
         self.assertEqual(result.returncode, 1)
-        self.assertIn("3 sentences outside lists", result.stdout)
+        self.assertIn("4 sentences outside lists; the cap is 3.", result.stdout)
 
     def test_list_items_do_not_count_toward_the_cap(self):
         draft = "The plan needs two changes. Items 1 and 2 list them.\n\n1. Add a forecast. Name the owner.\n2. Add a calendar.\n"
@@ -87,7 +91,7 @@ class Reread(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
 
     def test_detail_flag_lifts_the_cap(self):
-        result = reread("The build passed. The tests passed. The deploy finished.\n", "--detail")
+        result = reread("The build passed. The tests passed. The deploy finished. The alarm stayed quiet.\n", "--detail")
         self.assertEqual(result.returncode, 0, result.stdout)
 
 

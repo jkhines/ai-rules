@@ -8,7 +8,7 @@ no tool call.
 
 The hook blocks once per turn. When stop_hook_active is true, the reply is already a rewrite, and
 the hook lets Claude stop, so a rewrite that still has faults does not start a chain of replies.
-A request for detail in the user's last prompt lifts the two-sentence cap, as `reread.py --detail` does.
+A request for detail in the user's last prompt lifts the three-sentence cap, as `reread.py --detail` does.
 
 The hook appends one JSON line per checked reply to ~/.claude/reply-faults.jsonl, or to the path in
 CLAUDE_REPLY_FAULT_LOG. The share of first replies with faults is the block rate, which measures

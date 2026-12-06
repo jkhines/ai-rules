@@ -43,10 +43,10 @@ class CheckReply(unittest.TestCase):
         self.assertEqual(result.stdout.strip(), "")
 
     def test_request_for_detail_lifts_the_sentence_cap(self):
-        long_reply = "The build passed. The tests passed. The deploy finished."
+        long_reply = "The build passed. The tests passed. The deploy finished. The alarm stayed quiet."
         cases = {
             "Explain the deploy in detail.": "",
-            "Did the deploy finish?": "3 sentences outside lists",
+            "Did the deploy finish?": "4 sentences outside lists",
         }
         for prompt, expected in cases.items():
             with self.subTest(prompt=prompt), tempfile.TemporaryDirectory() as folder:
