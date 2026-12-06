@@ -23,13 +23,15 @@ PARTICIPLE = (
     r"been|\w{2,}ed|done|gone|seen|taken|given|written|made|sent|built|found|left|kept|brought|"
     r"bought|thought|told|said|got|gotten|become|begun|known|shown|grown|chosen|spoken|broken|run"
 )
+# After a modal or "to", "have" starts a future, past, or infinitive form, as in "will have limited access."
+NOT_AFTER_A_MODAL = "".join(rf"(?<!\b{m}\s)" for m in ("will", "would", "shall", "should", "can", "could", "may", "might", "must", "to"))
 NOT_A_VERB = r"(?!(?:nothing|something|anything|everything|during|thing|string|spring|morning|evening|ceiling)\b)"
 RULES = [
     ("semicolon", re.compile(r";")),
     ("em dash", re.compile(r"—")),
     ("double hyphen", re.compile(r"\s--\s")),
     ("bold", re.compile(r"\*\*|__")),
-    ("present perfect", re.compile(rf"\b(?:has|have)\s+(?:not\s+)?(?:{PARTICIPLE})\b", re.I)),
+    ("present perfect", re.compile(rf"{NOT_AFTER_A_MODAL}\b(?:has|have)\s+(?:not\s+)?(?:{PARTICIPLE})\b", re.I)),
     ("-ing clause after a comma", re.compile(rf",\s+{NOT_A_VERB}\w+ing\b")),
     ("mid-sentence if or when", re.compile(r"\s(?:if|when)\s")),
     ("clauses joined with so or but", re.compile(r",\s+(?:so|but)\s")),

@@ -62,6 +62,15 @@ class Reread(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn(rule, result.stdout)
 
+    def test_have_after_a_modal_is_not_the_present_perfect(self):
+        for sentence in (
+            "I am traveling on Monday, December 7, and will have limited access to email.",
+            "The team must have tested the build.",
+        ):
+            with self.subTest(sentence=sentence):
+                result = reread(sentence + "\n")
+                self.assertEqual(result.returncode, 0, result.stdout)
+
     def test_conditions_first_and_series_commas_pass(self):
         draft = "If the network is slow, increase the timeout. The plan needs a forecast, a calendar, and a review.\n"
         result = reread(draft)
