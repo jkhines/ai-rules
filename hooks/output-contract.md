@@ -20,8 +20,8 @@ Keeping the current version is always an option. State it first when no change b
 </selection>
 
 <sentences>
-Keep a sentence that gives an instruction to 20 words or fewer.
-Keep a sentence that explains something to 25 words or fewer. Keep every paragraph to 5 sentences or fewer.
+Keep a sentence that gives an instruction to 40 words or fewer.
+Keep a sentence that explains something to 40 words or fewer. Keep every paragraph to 5 sentences or fewer.
 Name the actor, then the action. Make one main claim per sentence. You may attach a dependent clause to explain why, when, or under what condition.
 
 Do not join independent clauses with "and", "so", or "but". Use a period instead.

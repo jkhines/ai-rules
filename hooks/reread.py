@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 CAP = 2
-MAX_WORDS = 25
+MAX_WORDS = 40
 FENCED_CODE = re.compile(r"^\s*```.*?^\s*```[^\n]*$", re.S | re.M)
 INLINE_CODE = re.compile(r"`[^`\n]+`")
 HEADING = re.compile(r"^\s*#{1,6}\s")

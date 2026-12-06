@@ -29,11 +29,15 @@ class Reread(unittest.TestCase):
         draft = "The plan needs two changes. Items 1 and 2 list them.\n\n1. Add a forecast. Name the owner.\n2. Add a calendar.\n"
         self.assertEqual(reread(draft).returncode, 0)
 
-    def test_sentence_over_25_words_is_a_fault_even_in_a_list(self):
-        long = " ".join(["word"] * 26) + "."
+    def test_sentence_of_40_words_is_allowed(self):
+        sentence = " ".join(["word"] * 40) + "."
+        self.assertEqual(reread(sentence).returncode, 0)
+
+    def test_sentence_over_40_words_is_a_fault_even_in_a_list(self):
+        long = " ".join(["word"] * 41) + "."
         result = reread(f"The review found one problem.\n\n1. {long}\n")
         self.assertEqual(result.returncode, 1)
-        self.assertIn("26 words", result.stdout)
+        self.assertIn("41 words", result.stdout)
 
     def test_each_pattern_rule_flags_its_example(self):
         cases = {
