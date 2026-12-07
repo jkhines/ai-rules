@@ -5,6 +5,7 @@ Usage: reread.py [--detail] [FILE]   (reads standard input when FILE is absent)
 Prints one line per fault and exits 1, or prints "No faults." and exits 0.
 --detail lifts the three-sentence cap, for a reply to a request for detail.
 Numbered list items are requested content, so they do not count toward the cap.
+Blockquoted lines hold a draft or a quotation in someone else's voice, so the checks skip them.
 """
 import re
 import sys
@@ -15,6 +16,7 @@ MAX_WORDS = 40
 FENCED_CODE = re.compile(r"^\s*```.*?^\s*```[^\n]*$", re.S | re.M)
 INLINE_CODE = re.compile(r"`[^`\n]+`")
 HEADING = re.compile(r"^\s*#{1,6}\s")
+BLOCKQUOTE = re.compile(r"^\s*>")
 # The contract ends a reply that changed files with one absolute path per line.
 PATH_LINE = re.compile(r"^\s*[~/]\S*\s*$")
 LIST_ITEM = re.compile(r"^\s*(?:\d+\.|\d+(?:\.\d+)+\.?)\s")
@@ -49,7 +51,7 @@ def sentences(text):
 def faults(draft, detail=False):
     # Code is untouchable, and a backticked span counts as one word.
     draft = INLINE_CODE.sub("code", FENCED_CODE.sub("", draft))
-    lines = [line for line in draft.splitlines() if line.strip() and not HEADING.match(line) and not PATH_LINE.match(line)]
+    lines = [line for line in draft.splitlines() if line.strip() and not HEADING.match(line) and not BLOCKQUOTE.match(line) and not PATH_LINE.match(line)]
     prose = [s for line in lines if not LIST_ITEM.match(line) for s in sentences(line)]
     every = prose + [s for line in lines if LIST_ITEM.match(line) for s in sentences(LIST_ITEM.sub("", line))]
     found = []

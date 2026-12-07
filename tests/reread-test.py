@@ -33,6 +33,15 @@ class Reread(unittest.TestCase):
         draft = "The plan needs two changes. Items 1 and 2 list them.\n\n1. Add a forecast. Name the owner.\n2. Add a calendar.\n"
         self.assertEqual(reread(draft).returncode, 0)
 
+    def test_blockquoted_draft_is_not_checked(self):
+        draft = (
+            "The draft is below.\n\n"
+            "> Hi Ana, I'm out Monday, so replies will be slow. Please let me know if you have questions.\n"
+            "> The deploy finished. The alarm stayed quiet. The tests passed.\n"
+        )
+        result = reread(draft)
+        self.assertEqual(result.returncode, 0, result.stdout)
+
     def test_sentence_of_40_words_is_allowed(self):
         sentence = " ".join(["word"] * 40) + "."
         self.assertEqual(reread(sentence).returncode, 0)
