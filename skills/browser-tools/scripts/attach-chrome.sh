@@ -39,7 +39,7 @@ live_port() {
 daemon_peer_ports() {
   local pid
   [[ -r "$pid_file" ]] || return 0
-  pid="$(cat "$pid_file")"
+  pid="$(grep -oE '[0-9]+' "$pid_file" | head -n1)"
   ss -tnpH state established 2>/dev/null | awk -v tag="pid=${pid}," 'index($0, tag) { n = split($4, a, ":"); print a[n] }'
 }
 
