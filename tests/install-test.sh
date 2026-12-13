@@ -28,21 +28,27 @@ install() {
     }
 }
 
-test_public_mcp_servers_include_microsoft_365() {
+test_public_mcp_servers_are_installed() {
     fresh_repo
     install
     for config in "$WORK/home/.claude.json" "$WORK/home/.cursor/mcp.json"; do
-        [ "$(jq -r '.mcpServers["Microsoft 365"].url' "$config")" = "https://microsoft365.mcp.claude.com/mcp" ] ||
-            fail "Microsoft 365 is missing from $config"
+        [ "$(jq -r '.mcpServers.Notion.url' "$config")" = "https://mcp.notion.com/mcp" ] ||
+            fail "Notion is missing from $config"
+        jq -e '.mcpServers["Microsoft 365"] | not' "$config" >/dev/null 2>&1 ||
+            fail "Microsoft 365 is still present in $config"
     done
-    [ "$(jq -r '.mcp["Microsoft 365"].url' "$WORK/home/.config/opencode/opencode.json")" = "https://microsoft365.mcp.claude.com/mcp" ] ||
-        fail "Microsoft 365 is missing from opencode.json"
-    jq -e '.mcpServers["Microsoft-365"].url == "https://microsoft365.mcp.claude.com/mcp"
-        and .mcpServers.k6.command == "docker"' "$WORK/home/.pi/agent/mcp.json" >/dev/null 2>&1 ||
-        fail "Pi is missing the Microsoft 365 HTTP server or the k6 stdio server"
-    jq -e '.mcpServers["Microsoft 365"].url == "https://microsoft365.mcp.claude.com/mcp"
-        and .mcpServers.k6.command == "docker"' "$WORK/home/.gemini/config/mcp_config.json" >/dev/null 2>&1 ||
-        fail "Antigravity is missing the Microsoft 365 HTTP server or the k6 stdio server"
+    [ "$(jq -r '.mcp.Notion.url' "$WORK/home/.config/opencode/opencode.json")" = "https://mcp.notion.com/mcp" ] ||
+        fail "Notion is missing from opencode.json"
+    jq -e '.mcp["Microsoft 365"] | not' "$WORK/home/.config/opencode/opencode.json" >/dev/null 2>&1 ||
+        fail "Microsoft 365 is still present in opencode.json"
+    jq -e '.mcpServers.Notion.url == "https://mcp.notion.com/mcp"
+        and .mcpServers.k6.command == "docker"
+        and (.mcpServers["Microsoft-365"] | not)' "$WORK/home/.pi/agent/mcp.json" >/dev/null 2>&1 ||
+        fail "Pi is missing expected public servers or still includes Microsoft-365"
+    jq -e '.mcpServers.Notion.url == "https://mcp.notion.com/mcp"
+        and .mcpServers.k6.command == "docker"
+        and (.mcpServers["Microsoft 365"] | not)' "$WORK/home/.gemini/config/mcp_config.json" >/dev/null 2>&1 ||
+        fail "Antigravity is missing expected public servers or still includes Microsoft 365"
 }
 
 test_antigravity_mcp_config_preserves_other_keys() {
@@ -50,7 +56,7 @@ test_antigravity_mcp_config_preserves_other_keys() {
     mkdir -p "$WORK/home/.gemini/config"
     printf '%s\n' '{"customSetting": true}' > "$WORK/home/.gemini/config/mcp_config.json"
     install
-    jq -e '.customSetting == true and .mcpServers["Microsoft 365"].url == "https://microsoft365.mcp.claude.com/mcp"' \
+    jq -e '.customSetting == true and .mcpServers.Notion.url == "https://mcp.notion.com/mcp"' \
         "$WORK/home/.gemini/config/mcp_config.json" >/dev/null 2>&1 ||
         fail "Antigravity mcp_config.json lost existing keys or missed mcpServers"
 }
@@ -146,7 +152,7 @@ test_antigravity_receives_global_rules_and_skills
 test_stop_hook_is_registered_once
 test_contract_loads_at_session_start_and_only_the_length_cap_repeats
 test_reread_script_is_linked_for_the_contract
-test_public_mcp_servers_include_microsoft_365
+test_public_mcp_servers_are_installed
 test_antigravity_mcp_config_preserves_other_keys
 test_extra_skill_dirs_are_installed
 test_deleted_extra_skill_is_removed

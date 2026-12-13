@@ -101,7 +101,7 @@ The output-conformance hooks do not carry over. They are registered as Claude Co
 
 ### Pi
 
-Install the [Pi command-line tool](https://pi.dev) separately. `install.sh` writes global rules to `~/.pi/agent/AGENTS.md`, links skills into `~/.pi/agent/skills/`, and replaces the `mcpServers` map in `~/.pi/agent/mcp.json` from the same sources used for the other assistants. Other keys in that file are preserved. Pi requires server names without spaces, so Microsoft 365 appears as `Microsoft-365`.
+Install the [Pi command-line tool](https://pi.dev) separately. `install.sh` writes global rules to `~/.pi/agent/AGENTS.md`, links skills into `~/.pi/agent/skills/`, and replaces the `mcpServers` map in `~/.pi/agent/mcp.json` from the same sources used for the other assistants. Other keys in that file are preserved. Pi requires server names without spaces, so any spaces in a server name become hyphens.
 
 If you set `PI_CODING_AGENT_DIR`, the installer and rules builder use that directory instead. Restart Pi or run `/reload` after a change.
 
