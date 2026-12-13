@@ -64,6 +64,73 @@ class CheckReply(unittest.TestCase):
                 else:
                     self.assertEqual(result.stdout.strip(), "")
 
+    def test_requested_draft_is_neither_blocked_nor_logged(self):
+        draft = "Subject: Launch update\n\nHello team,\n\nThe tests passed. We shipped.\n\n" + FAULTY
+        for prompt in ("Draft an email to the team.", "Create a clear, helpful draft submission."):
+            with self.subTest(prompt=prompt), tempfile.TemporaryDirectory() as folder:
+                transcript = Path(folder) / "session.jsonl"
+                log = Path(folder) / "faults.jsonl"
+                transcript.write_text(json.dumps({"type": "user", "message": {"content": prompt}}))
+                result = stop(draft, log=log, transcript_path=str(transcript))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertFalse(log.exists())
+
+    def test_draft_requests_are_distinct_from_commentary_about_drafts(self):
+        cases = {
+            "I need a draft for the team.": False,
+            "Write a review of this draft.": True,
+            "Why did the hook fire on draft output?": True,
+            "Do not draft a response. Explain the problem.": True,
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            transcript = Path(folder) / "session.jsonl"
+            for prompt, blocked in cases.items():
+                with self.subTest(prompt=prompt):
+                    transcript.write_text(json.dumps({"type": "user", "message": {"content": prompt}}))
+                    result = stop(FAULTY, transcript_path=str(transcript))
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(bool(result.stdout), blocked)
+
+    def test_evaluate_skips_only_the_selected_draft_turn(self):
+        command = "<command-name>/evaluate</command-name>\n<command-args>Draft a report.</command-args>"
+        proposal = "```\nCreate a clear, helpful draft report.\n```\n\nRun the improved prompt? (yes or no)"
+        turns = [
+            ("user", command, True),
+            ("assistant", proposal, None),
+            ("user", "yes", False),
+            ("user", "Did the draft change?", True),
+        ]
+        with tempfile.TemporaryDirectory() as folder:
+            transcript = Path(folder) / "session.jsonl"
+            for role, text, blocked in turns:
+                with transcript.open("a") as stream:
+                    content = [{"type": "text", "text": text}]
+                    print(json.dumps({"type": role, "message": {"content": content}}), file=stream)
+                if blocked is not None:
+                    with self.subTest(text=text):
+                        result = stop(FAULTY, transcript_path=str(transcript))
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(bool(result.stdout), blocked)
+
+    def test_evaluate_uses_the_selected_prompt_after_edits(self):
+        turns = [
+            ("user", "/evaluate Explain the delay."),
+            ("assistant", "```\nExplain the delay.\n```\nRun the improved prompt? (yes or no)"),
+            ("user", "Make it an email instead."),
+            ("assistant", "```\nDraft an email.\n```\nRun the improved prompt? (yes or no)"),
+        ]
+        for answer, blocked in [("yes", False), ("no", True)]:
+            with self.subTest(answer=answer), tempfile.TemporaryDirectory() as folder:
+                transcript = Path(folder) / "session.jsonl"
+                transcript.write_text("".join(
+                    json.dumps({"type": role, "message": {"content": text}}) + "\n"
+                    for role, text in turns + [("user", answer)]
+                ))
+                result = stop(FAULTY, transcript_path=str(transcript))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(bool(result.stdout), blocked)
+
     def test_each_checked_reply_adds_one_record_to_the_fault_log(self):
         with tempfile.TemporaryDirectory() as folder:
             log = Path(folder) / "logs" / "reply-faults.jsonl"

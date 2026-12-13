@@ -8,7 +8,8 @@ no tool call.
 
 The hook blocks once per turn. When stop_hook_active is true, the reply is already a rewrite, and
 the hook lets Claude stop, so a rewrite that still has faults does not start a chain of replies.
-A request for detail in the user's last prompt lifts the three-sentence cap, as `reread.py --detail` does.
+A request for detail lifts the three-sentence cap, as `reread.py --detail` does.
+Explicit draft requests, including those selected through /evaluate, skip checks and logging.
 
 The hook appends one JSON line per checked reply to ~/.claude/reply-faults.jsonl, or to the path in
 CLAUDE_REPLY_FAULT_LOG. The share of first replies with faults is the block rate, which measures
@@ -28,9 +29,18 @@ from reread import faults  # noqa: E402
 DETAIL = re.compile(r"\b(?:detail(?:s|ed)?|depth|full explanation)\b", re.I)
 
 
+DRAFT_REQUEST = re.compile(
+    r"(?:^|[.!?]\s+|\b(?:please|can you|could you|would you|you to|then|and)\s+)draft\s+\w"
+    r"|\b(?:write|create|prepare|compose|give me|send me|show me|return|provide|produce|generate|revise|rewrite|I need|I want)"
+    r"\s+(?:only\s+)?(?:a|an|the|my|this|another|your)\s+(?:(?!(?:of|on|about|for|to)\b)[\w-]+,?\s+){0,5}draft\b",
+    re.I | re.M,
+)
+
+
 def last_prompt(transcript_path):
-    """Return the text of the last prompt that the user typed, or an empty string."""
+    """Resolve the current request, including the user's selection after /evaluate."""
     prompt = ""
+    original = proposal = None
     try:
         lines = Path(transcript_path).read_text().splitlines()
     except (OSError, TypeError):
@@ -40,13 +50,35 @@ def last_prompt(transcript_path):
             entry = json.loads(line)
         except ValueError:
             continue
-        if entry.get("type") != "user" or entry.get("isMeta"):
+        role = entry.get("type")
+        if entry.get("isMeta") or not (role == "user" or (role == "assistant" and original is not None)):
             continue
         content = (entry.get("message") or {}).get("content")
-        if isinstance(content, str):
-            prompt = content
-        elif isinstance(content, list) and content and all(b.get("type") == "text" for b in content):
-            prompt = "\n".join(b.get("text", "") for b in content)
+        if isinstance(content, list):
+            content = "\n".join(b.get("text", "") for b in content if b.get("type") == "text")
+        if not isinstance(content, str) or not content.strip():
+            continue
+        text = content.strip()
+        if role == "assistant":
+            if text.endswith("Run the improved prompt? (yes or no)"):
+                block = re.search(r"```[^\n]*\n(.*?)```", text, re.S)
+                proposal = block.group(1).strip() if block else original
+            elif text.endswith("Run the draft? (yes or no)"):
+                proposal = original
+            continue
+        if "<command-name>/evaluate</command-name>" in text or text.startswith("/evaluate "):
+            original = text.partition("<command-args>")[2].partition("</command-args>")[0] or text.partition(" ")[2]
+            prompt, proposal = "", None
+        elif proposal is not None:
+            if text.lower() in ("yes", "no"):
+                prompt = proposal if text.lower() == "yes" else original
+                original = None
+            else:
+                prompt = ""
+            proposal = None
+        else:
+            prompt = text
+            original = None
     return prompt
 
 
@@ -73,7 +105,10 @@ def main():
         event = json.load(sys.stdin)
     except (json.JSONDecodeError, ValueError):
         return
-    detail = bool(DETAIL.search(last_prompt(event.get("transcript_path"))))
+    prompt = last_prompt(event.get("transcript_path"))
+    if DRAFT_REQUEST.search(prompt):
+        return
+    detail = bool(DETAIL.search(prompt))
     found = faults(event.get("last_assistant_message") or "", detail)
     record(event, detail, found)
     if found and not event.get("stop_hook_active"):
