@@ -19,8 +19,9 @@ cat > "$WORK/wl-copy.out"
 EOF
 chmod +x "$WORK/bin/wl-copy"
 
-TEXT=$'Fee fi fo fum\n  $HOME `x`'
-EXPECTED_OSC=$'\e]52;c;'"$(printf '%s' "$TEXT" | base64 | tr -d '\n')"$'\a'
+TEXT=$'  Fee  fi fo fum \t\n \t \n    $HOME `x`  '
+EXPECTED=$'Fee  fi fo fum\n\n  $HOME `x`'
+EXPECTED_OSC=$'\e]52;c;'"$(printf '%s' "$EXPECTED" | base64 | tr -d '\n')"$'\a'
 
 run() {
     env -u SSH_CONNECTION -u SSH_TTY -u WAYLAND_DISPLAY -u DISPLAY PATH="$WORK/bin:/usr/bin:/bin" "$@" \
@@ -30,7 +31,7 @@ run() {
 # A local Wayland session gets the text through wl-copy, without the newline that the heredoc adds.
 rm -f "$WORK/wl-copy.out"
 run WAYLAND_DISPLAY=wayland-1 || fail "local Wayland copy exited with an error"
-cmp -s "$WORK/wl-copy.out" <(printf '%s' "$TEXT") || fail "wl-copy did not receive the exact text"
+cmp -s "$WORK/wl-copy.out" <(printf '%s' "$EXPECTED") || fail "wl-copy did not receive the trimmed text with relative indentation intact"
 
 # An SSH session writes OSC 52 to its terminal, so the clipboard of the machine the user types on gets the text.
 rm -f "$WORK/wl-copy.out"
@@ -39,7 +40,7 @@ run SSH_CONNECTION="10.0.0.1 1 10.0.0.2 22" SSH_TTY="$WORK/tty" WAYLAND_DISPLAY=
     || fail "SSH copy exited with an error"
 cmp -s "$WORK/tty" <(printf '%s' "$EXPECTED_OSC") || fail "the SSH terminal did not receive the OSC 52 sequence"
 [ ! -e "$WORK/wl-copy.out" ] || fail "the SSH copy also filled the remote Wayland clipboard"
-grep -qx "Copied ${#TEXT} characters to the local clipboard through the SSH terminal." "$WORK/stdout" \
+grep -qx "Copied ${#EXPECTED} characters to the local clipboard through the SSH terminal." "$WORK/stdout" \
     || fail "the SSH copy did not report its character count"
 
 # An SSH session without a terminal cannot carry OSC 52, so the script stops with an error.

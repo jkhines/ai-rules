@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-content="$(cat)" # Command substitution drops the trailing newline that a heredoc adds.
+content="$(python3 -I -c '
+import sys, textwrap
+
+lines = (line.rstrip() for line in sys.stdin)
+print(textwrap.dedent("\n".join(lines)).strip("\n"), end="")
+')"
 
 if [ -n "${SSH_CONNECTION:-}" ]; then
     if [ -z "${SSH_TTY:-}" ]; then

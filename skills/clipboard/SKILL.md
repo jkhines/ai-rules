@@ -16,7 +16,7 @@ Run this workflow only when the user invokes `/clipboard` by name. It copies the
    - If the whole reply is the deliverable, copy the whole reply.
    - If the user wrote text after `/clipboard`, use that text to choose the part to copy (for example, `/clipboard the SQL only`).
    - If two different parts could each be the deliverable and nothing chooses between them, ask which part to copy.
-3. Copy the deliverable verbatim. Keep its wording, Markdown, indentation, and line breaks exactly as the reply showed them.
+3. Trim leading and trailing whitespace from each line of prose. Preserve wording, Markdown, spacing within lines, line breaks, and relative indentation in code and nested lists.
 4. Pipe the deliverable to `scripts/copy.sh` in this skill's directory. Use a quoted heredoc so the shell expands nothing in the text:
 
    ```bash
