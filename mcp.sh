@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Merges mcpServers from mcp.json into Claude Code, Cursor, OpenCode, and Pi MCP configs.
+# Merges mcpServers from mcp.json into Claude Code, Cursor, OpenCode, Pi, and Google Antigravity MCP configs.
 # Run this after editing mcp.json to sync MCP servers into local application configs.
 set -euo pipefail
 
@@ -9,6 +9,7 @@ CLAUDE_FILE="$REPO_DIR/.claude.json"
 CURSOR_FILE="$REPO_DIR/.cursor.mcp.json"
 OPENCODE_FILE="$REPO_DIR/.opencode.mcp.json"
 PI_FILE="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/mcp.json"
+ANTIGRAVITY_FILE="$HOME/.gemini/config/mcp_config.json"
 
 if [ ! -f "$MCP_FILE" ]; then
     echo "ERROR: $MCP_FILE not found"
@@ -71,4 +72,9 @@ mkdir -p "$(dirname "$PI_FILE")"
 jq --argjson servers "$PI_SERVERS" '.mcpServers = $servers' "$PI_FILE" > "${PI_FILE}.tmp"
 mv "${PI_FILE}.tmp" "$PI_FILE"
 
-echo "Updated $CLAUDE_FILE, $CURSOR_FILE, $OPENCODE_FILE, and $PI_FILE with MCP servers from ${SOURCES[*]}"
+mkdir -p "$(dirname "$ANTIGRAVITY_FILE")"
+[ -f "$ANTIGRAVITY_FILE" ] || echo '{}' > "$ANTIGRAVITY_FILE"
+jq --argjson servers "$CURSOR_SERVERS" '.mcpServers = $servers' "$ANTIGRAVITY_FILE" > "${ANTIGRAVITY_FILE}.tmp"
+mv "${ANTIGRAVITY_FILE}.tmp" "$ANTIGRAVITY_FILE"
+
+echo "Updated $CLAUDE_FILE, $CURSOR_FILE, $OPENCODE_FILE, $PI_FILE, and $ANTIGRAVITY_FILE with MCP servers from ${SOURCES[*]}"

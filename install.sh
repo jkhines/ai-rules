@@ -3,6 +3,7 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PI_AGENT_DIR="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"
+ANTIGRAVITY_DIR="$HOME/.gemini/config"
 
 # Skills come from this repository and from every folder in SKILL_EXTRA_DIRS (colon-separated absolute
 # paths). Another repository passes its skill folders here instead of copying this script's install code.
@@ -216,7 +217,14 @@ for dir in "${SKILL_DIRS[@]}"; do
     link "$dir" "$PI_AGENT_DIR/skills/$(basename "$dir")"
 done
 
-# The global rules builder writes read-only copies for Claude Code, OpenCode, and Pi.
+# ~/.gemini/config (Google Antigravity)
+mkdir -p "$ANTIGRAVITY_DIR/skills"
+cleanup_repo_symlinks "$ANTIGRAVITY_DIR/skills"
+for dir in "${SKILL_DIRS[@]}"; do
+    link "$dir" "$ANTIGRAVITY_DIR/skills/$(basename "$dir")"
+done
+
+# The global rules builder writes read-only copies for Claude Code, OpenCode, Pi, and Google Antigravity.
 "$REPO_DIR/scripts/build-rules.sh"
 
 # ~/.config/opencode

@@ -40,6 +40,19 @@ test_public_mcp_servers_include_microsoft_365() {
     jq -e '.mcpServers["Microsoft-365"].url == "https://microsoft365.mcp.claude.com/mcp"
         and .mcpServers.k6.command == "docker"' "$WORK/home/.pi/agent/mcp.json" >/dev/null 2>&1 ||
         fail "Pi is missing the Microsoft 365 HTTP server or the k6 stdio server"
+    jq -e '.mcpServers["Microsoft 365"].url == "https://microsoft365.mcp.claude.com/mcp"
+        and .mcpServers.k6.command == "docker"' "$WORK/home/.gemini/config/mcp_config.json" >/dev/null 2>&1 ||
+        fail "Antigravity is missing the Microsoft 365 HTTP server or the k6 stdio server"
+}
+
+test_antigravity_mcp_config_preserves_other_keys() {
+    fresh_repo
+    mkdir -p "$WORK/home/.gemini/config"
+    printf '%s\n' '{"customSetting": true}' > "$WORK/home/.gemini/config/mcp_config.json"
+    install
+    jq -e '.customSetting == true and .mcpServers["Microsoft 365"].url == "https://microsoft365.mcp.claude.com/mcp"' \
+        "$WORK/home/.gemini/config/mcp_config.json" >/dev/null 2>&1 ||
+        fail "Antigravity mcp_config.json lost existing keys or missed mcpServers"
 }
 
 test_extra_skill_dirs_are_installed() {
@@ -47,7 +60,8 @@ test_extra_skill_dirs_are_installed() {
     mkdir -p "$WORK/extra/extra-skill"
     echo "extra" > "$WORK/extra/extra-skill/SKILL.md"
     SKILL_EXTRA_DIRS="$WORK/extra" install
-    for dest in "$WORK/home/.claude/skills/extra-skill" "$WORK/home/.cursor/skills/extra-skill"; do
+    for dest in "$WORK/home/.claude/skills/extra-skill" "$WORK/home/.cursor/skills/extra-skill" \
+        "$WORK/home/.gemini/config/skills/extra-skill"; do
         [ "$(readlink "$dest")" = "$WORK/extra/extra-skill/" ] || fail "$dest does not link to the extra skill"
     done
     grep -q 'Load the `extra-skill` skill' "$WORK/home/.config/opencode/commands/extra-skill.md" 2>/dev/null ||
@@ -62,11 +76,13 @@ test_deleted_extra_skill_is_removed() {
     rm -rf "$WORK/extra/extra-skill"
     SKILL_EXTRA_DIRS="$WORK/extra" install
     for dest in "$WORK/home/.claude/skills/extra-skill" "$WORK/home/.cursor/skills/extra-skill" \
-        "$WORK/home/.pi/agent/skills/extra-skill" "$WORK/home/.config/opencode/commands/extra-skill.md"; do
+        "$WORK/home/.pi/agent/skills/extra-skill" "$WORK/home/.gemini/config/skills/extra-skill" \
+        "$WORK/home/.config/opencode/commands/extra-skill.md"; do
         { [ -e "$dest" ] || [ -L "$dest" ]; } && fail "$dest remains after its skill was deleted"
     done
     [ -L "$WORK/home/.claude/skills/masticulate" ] || fail "a repository skill link is missing after the rerun"
     [ -L "$WORK/home/.pi/agent/skills/masticulate" ] || fail "a Pi skill link is missing after the rerun"
+    [ -L "$WORK/home/.gemini/config/skills/masticulate" ] || fail "an Antigravity skill link is missing after the rerun"
 }
 
 test_pi_receives_global_rules_and_skills() {
@@ -76,6 +92,17 @@ test_pi_receives_global_rules_and_skills() {
         fail "Pi does not have the generated global rules"
     [ "$(readlink "$WORK/home/.pi/agent/skills/masticulate")" = "$WORK/ai-rules/skills/masticulate/" ] ||
         fail "Pi does not have the masticulate skill link"
+}
+
+test_antigravity_receives_global_rules_and_skills() {
+    fresh_repo
+    install
+    cmp -s "$WORK/ai-rules/AGENTS.md" "$WORK/home/.gemini/config/AGENTS.md" ||
+        fail "Antigravity does not have the generated global rules"
+    [ ! -w "$WORK/home/.gemini/config/AGENTS.md" ] ||
+        fail "Antigravity global rules copy is writable"
+    [ "$(readlink "$WORK/home/.gemini/config/skills/masticulate")" = "$WORK/ai-rules/skills/masticulate/" ] ||
+        fail "Antigravity does not have the masticulate skill link"
 }
 
 test_reread_script_is_linked_for_the_contract() {
@@ -115,10 +142,12 @@ test_contract_loads_at_session_start_and_only_the_length_cap_repeats() {
 }
 
 test_pi_receives_global_rules_and_skills
+test_antigravity_receives_global_rules_and_skills
 test_stop_hook_is_registered_once
 test_contract_loads_at_session_start_and_only_the_length_cap_repeats
 test_reread_script_is_linked_for_the_contract
 test_public_mcp_servers_include_microsoft_365
+test_antigravity_mcp_config_preserves_other_keys
 test_extra_skill_dirs_are_installed
 test_deleted_extra_skill_is_removed
 
