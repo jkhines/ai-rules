@@ -33,6 +33,39 @@ class Reread(unittest.TestCase):
         draft = "The plan needs two changes. Items 1 and 2 list them.\n\n1. Add a forecast. Name the owner.\n2. Add a calendar.\n"
         self.assertEqual(reread(draft).returncode, 0)
 
+    def test_list_continuations_do_not_count_as_commentary(self):
+        draft = (
+            "1. First option\n\n   The team owns releases. Each lead approves a build.\n"
+            "2. Second option\n\n   The team shares releases. One lead approves both builds.\n"
+            "\nWhich option do you prefer?"
+        )
+        result = reread(draft)
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_labeled_excerpts_keep_their_own_style(self):
+        draft = (
+            "## Item 1 of 5\n\n"
+            "1. Recommended edit\n\n   Led a team, managing six projects.\n\n"
+            "2. Original bullet: The team has grown; the scope expanded.\n\n"
+            "3. Revised bullet\n\n   Led six teams, managing two divisions.\n\n"
+            "Changes? Proceed? (yes / edit / skip / stop)"
+        )
+        result = reread(draft)
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_excerpt_without_numbering_ends_before_commentary(self):
+        draft = (
+            "Original text: We finished; we shipped.\n\n"
+            "### Revised text\n\nWe shipped, saving time.\nWe met the date. We won. We celebrated.\n\n"
+            "The meaning has changed. The date matters. Keep it. Check the title."
+        )
+        result = reread(draft)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout.splitlines(), [
+            "4 sentences outside lists; the cap is 3.",
+            "present perfect: The meaning has changed.",
+        ])
+
     def test_blockquoted_draft_is_not_checked(self):
         draft = (
             "The draft is below.\n\n"
