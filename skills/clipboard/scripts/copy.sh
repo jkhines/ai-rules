@@ -18,12 +18,20 @@ if [ -n "${SSH_CONNECTION:-}" ]; then
     exit 0
 fi
 
+run_clipboard_server() {
+    if command -v setsid >/dev/null 2>&1; then
+        setsid -w "$@" >/dev/null 2>&1 # A new session keeps the forked clipboard server alive when the caller kills this process group.
+    else
+        "$@" >/dev/null 2>&1
+    fi
+}
+
 if [ -n "${WAYLAND_DISPLAY:-}" ] && command -v wl-copy >/dev/null 2>&1; then
-    printf '%s' "$content" | wl-copy >/dev/null 2>&1 # Linux clipboard tools stay running to serve the copy, so closing their output lets the shell return.
+    printf '%s' "$content" | run_clipboard_server wl-copy
 elif [ -n "${DISPLAY:-}" ] && command -v xclip >/dev/null 2>&1; then
-    printf '%s' "$content" | xclip -selection clipboard >/dev/null 2>&1
+    printf '%s' "$content" | run_clipboard_server xclip -selection clipboard
 elif [ -n "${DISPLAY:-}" ] && command -v xsel >/dev/null 2>&1; then
-    printf '%s' "$content" | xsel --clipboard --input >/dev/null 2>&1
+    printf '%s' "$content" | run_clipboard_server xsel --clipboard --input
 elif command -v pbcopy >/dev/null 2>&1; then
     printf '%s' "$content" | pbcopy
 elif command -v clip.exe >/dev/null 2>&1; then

@@ -4,7 +4,13 @@ set -euo pipefail
 
 SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/skills/clipboard/scripts/copy.sh"
 WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
+cleanup() {
+    if [ -f "$WORK/wl-copy.pid" ]; then
+        kill "$(cat "$WORK/wl-copy.pid")" 2>/dev/null || true
+    fi
+    rm -rf "$WORK"
+}
+trap cleanup EXIT
 FAILURES=0
 
 fail() {
@@ -16,6 +22,10 @@ mkdir -p "$WORK/bin"
 cat > "$WORK/bin/wl-copy" <<EOF
 #!/usr/bin/env bash
 cat > "$WORK/wl-copy.out"
+if [ "\${KEEP_SERVING:-0}" = "1" ]; then
+    sleep 30 >/dev/null 2>&1 &
+    echo \$! > "$WORK/wl-copy.pid"
+fi
 EOF
 chmod +x "$WORK/bin/wl-copy"
 
@@ -32,6 +42,22 @@ run() {
 rm -f "$WORK/wl-copy.out"
 run WAYLAND_DISPLAY=wayland-1 || fail "local Wayland copy exited with an error"
 cmp -s "$WORK/wl-copy.out" <(printf '%s' "$EXPECTED") || fail "wl-copy did not receive the trimmed text with relative indentation intact"
+
+# A forked Linux clipboard server must leave the command's process group so harness cleanup does not clear the clipboard.
+if command -v setsid >/dev/null 2>&1; then
+    rm -f "$WORK/wl-copy.out" "$WORK/wl-copy.pid" "$WORK/cmd.pgid"
+    setsid -w bash -c '
+        echo $$ > "$1/cmd.pgid"
+        env -u SSH_CONNECTION -u SSH_TTY -u DISPLAY PATH="$1/bin:/usr/bin:/bin" WAYLAND_DISPLAY=wayland-1 KEEP_SERVING=1 \
+            bash "$2" > "$1/stdout" 2> "$1/stderr" <<< "$3"
+    ' _ "$WORK" "$SCRIPT" "$TEXT" || fail "Wayland copy under a fresh session exited with an error"
+    cmd_pgid="$(cat "$WORK/cmd.pgid")"
+    kill -TERM -- "-$cmd_pgid" 2>/dev/null || true
+    sleep 0.1
+    if [ ! -f "$WORK/wl-copy.pid" ] || ! kill -0 "$(cat "$WORK/wl-copy.pid")" 2>/dev/null; then
+        fail "wl-copy background server died when the command process group was terminated"
+    fi
+fi
 
 # An SSH session writes OSC 52 to its terminal, so the clipboard of the machine the user types on gets the text.
 rm -f "$WORK/wl-copy.out"
