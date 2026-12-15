@@ -44,6 +44,7 @@ Use these for their respective services:
 ## Authentication (when not using MCP)
 
 - Jira / Confluence: HTTP Basic Auth, `*_EMAIL` as username and `*_API_TOKEN` as password; use `*_BASE_URL` as the host, never a hand-built URL.
+- Confluence content reads: never run naive regex tag stripping on `storage` format XML, because it silently erases self-closing `@mention` elements (`<ac:link><ri:user ri:account-id="..." /></ac:link>`) and attribute-only tags (`<time datetime="..."/>`, `<ac:task-status>`, `<ri:page>`). Prefer `body-format=markdown` or `atlas_doc_format` on v2 endpoints (v2 rejects `view`), or `expand=body.view` / `body.export_view` on v1 endpoints; when reading `storage` XML directly, parse it and resolve every `<ri:user ri:account-id="...">` to `@DisplayName` via `GET /wiki/rest/api/user?accountId=...` (or keep `@accountId` on lookup failure) while preserving attribute-only tags.
 - GitHub: prefer the `gh` CLI; fall back to the raw API with `GITHUB_PAT` as Bearer token only when `gh` cannot do it.
 - GitHub: when a `gh` command fails with a permission, not-found, or SSO error, run `gh auth status`. If another signed-in account belongs to the repository's organization, run `gh auth switch` to that account and retry. Never override the account with `GH_TOKEN`.
 - SonarQube: `SONAR_ADMIN_TOKEN` as Bearer token.
