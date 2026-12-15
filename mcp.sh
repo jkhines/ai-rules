@@ -42,8 +42,8 @@ jq -n --argjson servers "$CURSOR_SERVERS" '{"mcpServers": $servers}' > "$CURSOR_
 # Claude Code requires URL-based servers to declare their transport type.
 CLAUDE_SERVERS=$(jq 'map_values(if has("url") and (has("type") | not) then . + {"type": "http"} else . end)' <<< "$CURSOR_SERVERS")
 
-if [ -f "$CLAUDE_FILE" ]; then
-    jq --argjson servers "$CLAUDE_SERVERS" '.mcpServers = $servers' "$CLAUDE_FILE" > "${CLAUDE_FILE}.tmp"
+if [ -s "$CLAUDE_FILE" ]; then
+    jq -s --argjson servers "$CLAUDE_SERVERS" '(.[0] // {}) | .mcpServers = $servers' "$CLAUDE_FILE" > "${CLAUDE_FILE}.tmp"
     mv "${CLAUDE_FILE}.tmp" "$CLAUDE_FILE"
 else
     jq -n --argjson servers "$CLAUDE_SERVERS" '{"mcpServers": $servers}' > "$CLAUDE_FILE"
@@ -68,13 +68,13 @@ jq -n --argjson servers "$OPENCODE_SERVERS" \
 
 PI_SERVERS=$(jq 'with_entries(.key |= gsub("[^A-Za-z0-9_-]+"; "-"))' <<< "$CURSOR_SERVERS")
 mkdir -p "$(dirname "$PI_FILE")"
-[ -f "$PI_FILE" ] || echo '{}' > "$PI_FILE"
-jq --argjson servers "$PI_SERVERS" '.mcpServers = $servers' "$PI_FILE" > "${PI_FILE}.tmp"
+[ -s "$PI_FILE" ] || echo '{}' > "$PI_FILE"
+jq -s --argjson servers "$PI_SERVERS" '(.[0] // {}) | .mcpServers = $servers' "$PI_FILE" > "${PI_FILE}.tmp"
 mv "${PI_FILE}.tmp" "$PI_FILE"
 
 mkdir -p "$(dirname "$ANTIGRAVITY_FILE")"
-[ -f "$ANTIGRAVITY_FILE" ] || echo '{}' > "$ANTIGRAVITY_FILE"
-jq --argjson servers "$CURSOR_SERVERS" '.mcpServers = $servers' "$ANTIGRAVITY_FILE" > "${ANTIGRAVITY_FILE}.tmp"
+[ -s "$ANTIGRAVITY_FILE" ] || echo '{}' > "$ANTIGRAVITY_FILE"
+jq -s --argjson servers "$CURSOR_SERVERS" '(.[0] // {}) | .mcpServers = $servers' "$ANTIGRAVITY_FILE" > "${ANTIGRAVITY_FILE}.tmp"
 mv "${ANTIGRAVITY_FILE}.tmp" "$ANTIGRAVITY_FILE"
 
 echo "Updated $CLAUDE_FILE, $CURSOR_FILE, $OPENCODE_FILE, $PI_FILE, and $ANTIGRAVITY_FILE with MCP servers from ${SOURCES[*]}"

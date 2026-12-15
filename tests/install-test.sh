@@ -61,6 +61,20 @@ test_antigravity_mcp_config_preserves_other_keys() {
         fail "Antigravity mcp_config.json lost existing keys or missed mcpServers"
 }
 
+test_empty_mcp_configs_are_populated() {
+    fresh_repo
+    mkdir -p "$WORK/home/.gemini/config" "$WORK/home/.pi/agent"
+    : > "$WORK/home/.gemini/config/mcp_config.json"
+    printf ' \n' > "$WORK/home/.pi/agent/mcp.json"
+    install
+    jq -e '.mcpServers.Notion.url == "https://mcp.notion.com/mcp" and .mcpServers.k6.command == "docker"' \
+        "$WORK/home/.gemini/config/mcp_config.json" >/dev/null 2>&1 ||
+        fail "Antigravity mcp_config.json remained empty after install"
+    jq -e '.mcpServers.Notion.url == "https://mcp.notion.com/mcp" and .mcpServers.k6.command == "docker"' \
+        "$WORK/home/.pi/agent/mcp.json" >/dev/null 2>&1 ||
+        fail "Pi mcp.json remained empty after install"
+}
+
 test_extra_skill_dirs_are_installed() {
     fresh_repo
     mkdir -p "$WORK/extra/extra-skill"
@@ -154,6 +168,7 @@ test_contract_loads_at_session_start_and_only_the_length_cap_repeats
 test_reread_script_is_linked_for_the_contract
 test_public_mcp_servers_are_installed
 test_antigravity_mcp_config_preserves_other_keys
+test_empty_mcp_configs_are_populated
 test_extra_skill_dirs_are_installed
 test_deleted_extra_skill_is_removed
 
