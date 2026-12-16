@@ -113,7 +113,9 @@ def main():
     record(event, detail, found)
     if found and not event.get("stop_hook_active"):
         reason = (
-            "The reply breaks the output contract. Send the whole reply again with these faults fixed. "
+            "The reply breaks the output contract. Send the whole reply again. Rewrite only the sentences listed "
+            "below, and repeat every other sentence word for word. Split a long sentence or cut a detail before "
+            "you rephrase it. If the reply has too many sentences, delete the least useful ones. "
             "Do not apologize or mention this check.\n" + "\n".join(found)
         )
         print(json.dumps({"decision": "block", "reason": reason}))

@@ -36,6 +36,8 @@ class CheckReply(unittest.TestCase):
         self.assertIn("semicolon", output["reason"])
         self.assertIn("present perfect", output["reason"])
         self.assertIn("Send the whole reply again", output["reason"])
+        self.assertIn("Rewrite only the sentences listed below", output["reason"])
+        self.assertIn("repeat every other sentence word for word", output["reason"])
 
     def test_rewrite_after_a_block_lets_claude_stop(self):
         result = stop(FAULTY, stop_hook_active=True)
