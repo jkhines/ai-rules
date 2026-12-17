@@ -29,7 +29,7 @@ Editing `output-styles/direct.md` or `hooks/output-contract.md` takes effect imm
 - **skills/clipboard/** - Copies the deliverable from the previous reply to the system clipboard, without the explanation around it.
 - **skills/commit-push/** - Commits and pushes changes following Conventional Commits v1.0.0.
 - **skills/evaluate/** - Evaluates a draft prompt before it runs, proposes an improved prompt, and asks which one to run.
-- **skills/explicit-gemini/** - Rewrites text against the Explicit rules using Gemini 4 Argon Medium on the Cursor plan.
+- **skills/explicit-gemini/** - Rewrites text against the Explicit rules using Gemini 4 Neon Medium through Google Antigravity.
 - **skills/explicit/** - Rewrites text so that every reference, reasoning step, and claim can be understood from visible text.
 - **skills/external-services/** - Credentials, environment variables, and API conventions for third-party services.
 - **skills/humanize/** - Audits writing for AI patterns; detect, rewrite, or edit modes.
