@@ -2,17 +2,16 @@
 """Context hook: load the output contract once per session and repeat its length cap on every prompt.
 
 AGENTS.md (copied to ~/.claude/CLAUDE.md) loads once, at the top of the context window, where a long
-session buries it. This hook restates the rules that fail most often in positive form. Pure standard
+session buries it. This hook restates the AGENTS.md output rules in positive form. Pure standard
 library, so the hook needs no install step.
 
-settings.json registers this script three times. `inject-contract.py 1` and `inject-contract.py 2`
-are SessionStart hooks, so a session holds one copy of each <output_contract> block, and Claude Code
-adds the blocks again after a compaction. `inject-contract.py length_cap` is a UserPromptSubmit
-hook that repeats only the <length_cap> block, so the cap sits next to the tokens the model is about
-to generate without adding the whole contract to the context on every prompt.
+settings.json registers this script twice. `inject-contract.py` is a SessionStart hook, so a session
+holds one copy of the <output_contract> block, and Claude Code adds the block again after a compaction.
+`inject-contract.py length_cap` is a UserPromptSubmit hook that repeats only the <length_cap> block, so
+the two-sentence plain-text reminder sits next to the tokens the model is about to generate.
 
 Claude Code replaces any additionalContext string over 10,000 characters with a file path and a
-2,000-character preview, and it measures each hook's string on its own. Each block must stay under the cap.
+2,000-character preview. The contract block stays well under that cap.
 """
 import json
 import re

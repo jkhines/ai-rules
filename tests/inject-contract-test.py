@@ -9,35 +9,50 @@ from pathlib import Path
 SCRIPT = Path(__file__).resolve().parent.parent / "hooks" / "inject-contract.py"
 
 
-def inject(part, event_name):
+def inject(event_name, *args):
     result = subprocess.run(
-        [sys.executable, "-I", str(SCRIPT), part],
+        [sys.executable, "-I", str(SCRIPT), *args],
         input=json.dumps({"hook_event_name": event_name}), capture_output=True, text=True,
     )
     return result, json.loads(result.stdout)["hookSpecificOutput"]
 
 
 class InjectContract(unittest.TestCase):
-    def test_session_start_receives_each_numbered_block_under_the_size_cap(self):
-        for part in ("1", "2"):
-            with self.subTest(part=part):
-                result, output = inject(part, "SessionStart")
-                self.assertEqual(result.stderr, "")
-                self.assertEqual(output["hookEventName"], "SessionStart")
-                self.assertTrue(output["additionalContext"].startswith(f'<output_contract part="{part} of 2">'))
-                self.assertLess(len(output["additionalContext"]), 10_000)
+    def test_session_start_receives_single_agents_aligned_contract_under_size_cap(self):
+        result, output = inject("SessionStart")
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(output["hookEventName"], "SessionStart")
+        text = output["additionalContext"]
+        self.assertTrue(text.startswith("<output_contract>") and text.endswith("</output_contract>"), text[:80])
+        self.assertLess(len(text), 10_000)
+        for required in (
+            "two sentences at most",
+            "conversational American English",
+            "zero emojis",
+            "zero em dashes",
+            "zero semicolons",
+            "bold text",
+            "single top-level sequence",
+            "absolute path, one path per line",
+        ):
+            self.assertIn(required, text)
+        for dropped in (
+            "34 words",
+            "present perfect",
+            '"-ing" clause',
+            "Label: value",
+            'clauses with "and", "so", or "but"',
+            "reread.py",
+        ):
+            self.assertNotIn(dropped, text)
 
     def test_each_prompt_receives_only_the_length_cap(self):
-        _, output = inject("length_cap", "UserPromptSubmit")
+        _, output = inject("UserPromptSubmit", "length_cap")
         self.assertEqual(output["hookEventName"], "UserPromptSubmit")
         text = output["additionalContext"]
         self.assertTrue(text.startswith("<length_cap>") and text.endswith("</length_cap>"), text)
         self.assertIn("two sentences at most", text)
         self.assertLess(len(text), 400)
-
-    def test_contract_leaves_the_mechanical_reread_to_the_stop_hook(self):
-        blocks = "".join(inject(part, "SessionStart")[1]["additionalContext"] for part in ("1", "2"))
-        self.assertNotIn("reread.py", blocks)
 
 
 if __name__ == "__main__":

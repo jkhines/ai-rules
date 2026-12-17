@@ -150,57 +150,66 @@ done
 STATUSLINE_LINK="$HOME/.claude/statusline.js"
 link "$REPO_DIR/scripts/claude-statusline.js" "$STATUSLINE_LINK"
 
-# Output-conformance hooks: link the scripts, then register them.
-# SessionStart loads the whole contract once per session and again after each compaction, so a
-# session holds one copy instead of one copy per prompt. UserPromptSubmit repeats only the
-# contract's <length_cap> block next to the tokens being generated.
-#
-# The Stop hook, check-reply.py, runs the reread.py checks on the finished reply and blocks the
-# stop once when the reply has faults. The faulty reply stays on screen above the corrected reply.
+# Output style and output-conformance hooks: link the custom Direct style into
+# ~/.claude/output-styles/ (replacing built-in "Concise") and link the contract
+# hook into ~/.claude/hooks/. SessionStart loads the contract once per session
+# and again after each compaction, and UserPromptSubmit repeats only <length_cap>.
+# Prune any retired Stop hook registration for check-reply.py while preserving
+# unrelated Stop hooks.
+STYLES_DIR="$HOME/.claude/output-styles"
+mkdir -p "$STYLES_DIR"
+cleanup_repo_symlinks "$STYLES_DIR"
+for style in "$REPO_DIR"/output-styles/*.md; do
+    [ -f "$style" ] || continue
+    link "$style" "$STYLES_DIR/$(basename "$style")"
+done
+
 HOOKS_DIR="$HOME/.claude/hooks"
 mkdir -p "$HOOKS_DIR"
 cleanup_repo_symlinks "$HOOKS_DIR"
-for hook in inject-contract.py output-contract.md reread.py check-reply.py; do
+for hook in inject-contract.py output-contract.md; do
     link "$REPO_DIR/hooks/$hook" "$HOOKS_DIR/$hook"
 done
 
-# Claude Code truncates any hook additionalContext over 10,000 characters to a 2,000-character
-# preview, so the contract is two blocks and the script is registered once per block.
 INJECT_CMD="python3 \"$HOOKS_DIR/inject-contract.py\""
 INJECT_CMD_1="$INJECT_CMD 1"
 INJECT_CMD_2="$INJECT_CMD 2"
 REMIND_CMD="$INJECT_CMD length_cap"
-STOP_CMD="python3 \"$HOOKS_DIR/check-reply.py\""
+RETIRED_STOP_CMD="python3 \"$HOOKS_DIR/check-reply.py\""
 
 CLAUDE_SETTINGS="$HOME/.claude/settings.json"
 if command -v jq >/dev/null 2>&1; then
     [ -f "$CLAUDE_SETTINGS" ] || echo '{}' > "$CLAUDE_SETTINGS"
     jq --arg cmd "node \"$STATUSLINE_LINK\"" \
+        --arg style "Direct" \
         --arg inject "$INJECT_CMD" \
         --arg inject1 "$INJECT_CMD_1" \
         --arg inject2 "$INJECT_CMD_2" \
         --arg remind "$REMIND_CMD" \
-        --arg stop "$STOP_CMD" \
+        --arg stop "$RETIRED_STOP_CMD" \
         '
         # Drop any earlier registration of the same command so reruns do not stack duplicates.
-        def prune($cmd): map(select([.hooks[]?.command] | index($cmd) | not));
+        def prune($cmd):
+            map(.hooks |= map(select(.command != $cmd)))
+            | map(select((.hooks // []) | length > 0));
         .statusLine = {"type": "command", "command": $cmd}
+        | .outputStyle = $style
         | .hooks //= {}
-        # An earlier install registered both contract blocks on every prompt, so prune them there.
         | .hooks.UserPromptSubmit = ((.hooks.UserPromptSubmit // []) | prune($inject) | prune($inject1) | prune($inject2) | prune($remind))
             + [{"hooks": [{"type": "command", "command": $remind, "timeout": 5}]}]
-        | .hooks.SessionStart = ((.hooks.SessionStart // []) | prune($inject1) | prune($inject2))
-            + [{"hooks": [{"type": "command", "command": $inject1, "timeout": 5},
-                          {"type": "command", "command": $inject2, "timeout": 5}]}]
-        | .hooks.Stop = ((.hooks.Stop // []) | prune($stop))
-            + [{"hooks": [{"type": "command", "command": $stop, "timeout": 10}]}]
+        | .hooks.SessionStart = ((.hooks.SessionStart // []) | prune($inject) | prune($inject1) | prune($inject2))
+            + [{"hooks": [{"type": "command", "command": $inject, "timeout": 5}]}]
+        | if (.hooks | has("Stop")) then
+            .hooks.Stop |= prune($stop)
+            | if (.hooks.Stop | length) == 0 then del(.hooks.Stop) else . end
+          else . end
         ' \
         "$CLAUDE_SETTINGS" > "${CLAUDE_SETTINGS}.tmp"
     mv "${CLAUDE_SETTINGS}.tmp" "$CLAUDE_SETTINGS"
     echo "Configured statusLine in $CLAUDE_SETTINGS -> $STATUSLINE_LINK"
-    echo "Registered the SessionStart, UserPromptSubmit, and Stop hook commands in $CLAUDE_SETTINGS"
+    echo "Configured Direct outputStyle and SessionStart/UserPromptSubmit hooks in $CLAUDE_SETTINGS"
 else
-    echo "WARN: jq not found; skipping statusLine and hook configuration in $CLAUDE_SETTINGS"
+    echo "WARN: jq not found; skipping statusLine, outputStyle, and hook configuration in $CLAUDE_SETTINGS"
 fi
 
 # ~/.cursor

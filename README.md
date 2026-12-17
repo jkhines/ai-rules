@@ -12,24 +12,15 @@ Custom rules and commands for AI coding assistants including Claude Code, Cursor
 ### Statusline
 - **scripts/claude-statusline.js** - Claude Code `statusLine` command: model name, current directory, and a context-usage bar. `install.sh` links it to `~/.claude/statusline.js` and points `~/.claude/settings.json`'s `statusLine` key at it.
 
-### Output-conformance hooks
+### Output style and conformance hooks
 
-`AGENTS.md` (copied to `~/.claude/CLAUDE.md`) loads once, at the top of the context window, so a long session buries it and the model drifts back to preambles, em dashes, and flagged vocabulary. Three hooks close that gap without asking you anything. `install.sh` links the files into `~/.claude/hooks/`, then registers `inject-contract.py` in `~/.claude/settings.json` as a `SessionStart` hook (once per contract block) and as a `UserPromptSubmit` hook, and registers `check-reply.py` as a `Stop` hook.
+`AGENTS.md` (copied to `~/.claude/CLAUDE.md`) loads once, at the top of the context window. To keep Claude Code aligned with `AGENTS.md` from the first turn without post-turn rewrites or conflicting built-in style rules, `install.sh` installs a custom output style alongside two prompt-time context hooks:
 
-- **hooks/output-contract.md** - the `AGENTS.md` output rules that fail most often, restated in positive form with before-and-after examples. `AGENTS.md` stays the source of truth. The file holds two `<output_contract>` blocks, each under 10,000 characters, because Claude Code replaces a longer hook context with a file path and a 2,000-character preview.
-- **hooks/inject-contract.py** - context hook with two registrations. As a `SessionStart` hook (`inject-contract.py 1` and `inject-contract.py 2`), it adds both contract blocks when a session starts, resumes, or clears, and again after each compaction, so a session holds one copy of the contract instead of one copy per prompt. As a `UserPromptSubmit` hook (`inject-contract.py length_cap`), it appends only the contract's `<length_cap>` block to every prompt, so the two-sentence cap sits beside the tokens the model is about to write. `tests/inject-contract-test.py` covers the script.
-- **hooks/check-reply.py** - `Stop` hook. Runs the `reread.py` checks on `last_assistant_message`. When the reply has faults, the hook returns `decision: "block"` with the faults as the reason, and the agent sends the whole reply again, rewriting only the flagged sentences. The faulty reply stays on screen above the corrected reply. The hook blocks once per turn: when `stop_hook_active` is true, it lets Claude stop, so a rewrite that still has faults does not start a chain of replies. When the user's last prompt in the transcript asks for detail, depth, or a full explanation, the hook lifts the three-sentence cap, as `--detail` does. `tests/check-reply-test.py` covers the script.
-- **hooks/reread.py** - the checks that the `Stop` hook runs, also usable from the command line as `python3 ~/.claude/hooks/reread.py FILE`. The script checks the three-sentence cap on prose outside numbered lists (`--detail` lifts it), sentences over 34 words, list labels that restart or repeat, and the contract's pattern rules, and it skips code and blockquoted lines, which hold drafts and quotations. `tests/reread-test.py` covers the script.
+- **output-styles/direct.md** - custom Claude Code `Direct` output style (`keep-coding-instructions: true`), linked into `~/.claude/output-styles/direct.md` and selected as `outputStyle` in `~/.claude/settings.json` in place of the built-in `Concise` preset.
+- **hooks/output-contract.md** - the `AGENTS.md` output and question rules restated in positive form with before-and-after examples. `AGENTS.md` stays the source of truth, and the single `<output_contract>` block stays well under Claude Code's 10,000-character hook context cap.
+- **hooks/inject-contract.py** - context hook with two registrations, using only the Python standard library. As a `SessionStart` hook (`inject-contract.py`), it loads `<output_contract>` when a session starts, resumes, clears, or compacts, including in directories that override `outputStyle` locally. As a `UserPromptSubmit` hook (`inject-contract.py length_cap`), it appends only `<length_cap>` to every prompt so the two-sentence plain-text reminder sits beside the tokens being generated. `tests/inject-contract-test.py` covers the script.
 
-Nothing here needs a person to start it, and the agent spends no tool call on the checks: a reply that passes costs nothing, and a reply with faults costs one rewrite. All three scripts use only the Python standard library, so they need no install step and make no network call.
-
-`check-reply.py` appends one JSON line per checked reply to `~/.claude/reply-faults.jsonl` (set `CLAUDE_REPLY_FAULT_LOG` to move it), with the session, whether the reply was a rewrite, and each fault. The share of first replies with faults is the block rate. Measure it before and after any change to the contract or the hooks:
-
-```bash
-jq -s 'map(select(.rewrite | not)) | {replies: length, blocked: map(select(.faults != [])) | length}' ~/.claude/reply-faults.jsonl
-```
-
-Editing `output-contract.md` changes what the next session and the next prompt carry. The file takes effect immediately, because `install.sh` links it rather than copying it.
+Editing `output-styles/direct.md` or `hooks/output-contract.md` takes effect immediately for new sessions and prompts because `install.sh` links both files rather than copying them. Any retired `check-reply.py` `Stop` hook registration is pruned automatically when `install.sh` runs.
 
 ### Skills
 - **skills/agent-instructions/** - The AGENTS.md open standard for portable AI agent instructions.
@@ -68,8 +59,8 @@ After a change to `install.sh`, run `tests/install-test.sh`. It installs a copy 
 
 [Claude Code](https://docs.anthropic.com/en/docs/claude-code) reads configuration from the `~/.claude/` directory and `~/.claude.json`. `install.sh` automatically:
 - Writes global rules to `~/.claude/CLAUDE.md` (see [Global rules file](#global-rules-file))
-- Symlinks all skills into `~/.claude/skills/`
-- Configures the custom statusline and output-conformance hooks in `~/.claude/settings.json`
+- Symlinks all skills into `~/.claude/skills/` and the `Direct` output style into `~/.claude/output-styles/`
+- Configures the custom statusline, `Direct` output style, and prompt-time output-conformance hooks in `~/.claude/settings.json`
 - Links `~/.claude.json` to configure MCP servers from `mcp.json`
 
 ### Cursor
@@ -97,7 +88,7 @@ opencode mcp list
 
 OpenCode loads its configuration once at startup, so restart it after a rerun.
 
-The output-conformance hooks do not carry over. They are registered as Claude Code `SessionStart`, `UserPromptSubmit`, and `Stop` hooks, and OpenCode publishes no equivalent hook for a plugin to append context to each prompt.
+The output style and output-conformance hooks do not carry over. They are registered as a Claude Code `outputStyle` plus `SessionStart` and `UserPromptSubmit` hooks, and OpenCode publishes no equivalent hook for a plugin to append context to each prompt.
 
 ### Pi
 

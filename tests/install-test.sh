@@ -125,47 +125,79 @@ test_antigravity_receives_global_rules_and_skills() {
         fail "Antigravity does not have the masticulate skill link"
 }
 
-test_reread_script_is_linked_for_the_contract() {
+test_custom_output_style_replaces_concise() {
     fresh_repo
+    local settings="$WORK/home/.claude/settings.json"
+    mkdir -p "$WORK/home/.claude"
+    printf '%s\n' '{"outputStyle": "Concise"}' > "$settings"
     install
-    [ "$(readlink "$WORK/home/.claude/hooks/reread.py")" = "$WORK/ai-rules/hooks/reread.py" ] ||
-        fail "the reread script that the contract names is not linked into ~/.claude/hooks"
+    install
+    [ "$(readlink "$WORK/home/.claude/output-styles/direct.md")" = "$WORK/ai-rules/output-styles/direct.md" ] ||
+        fail "the Direct output style is not linked into ~/.claude/output-styles"
+    grep -q '^name: Direct$' "$WORK/home/.claude/output-styles/direct.md" 2>/dev/null ||
+        fail "direct.md does not declare name: Direct"
+    grep -q '^keep-coding-instructions: true$' "$WORK/home/.claude/output-styles/direct.md" 2>/dev/null ||
+        fail "direct.md does not keep Claude Code coding instructions"
+    [ "$(jq -r '.outputStyle' "$settings")" = "Direct" ] ||
+        fail "settings.json does not set outputStyle to Direct"
 }
 
-test_stop_hook_is_registered_once() {
+test_stop_hook_is_removed_while_preserving_other_stop_hooks() {
     fresh_repo
-    install
-    install
     local settings="$WORK/home/.claude/settings.json"
-    [ "$(readlink "$WORK/home/.claude/hooks/check-reply.py")" = "$WORK/ai-rules/hooks/check-reply.py" ] ||
-        fail "the Stop hook script is not linked into ~/.claude/hooks"
-    [ "$(jq '[.hooks.Stop[].hooks[] | select(.command | endswith("check-reply.py\""))] | length' "$settings")" = 1 ] ||
-        fail "settings.json does not register the Stop hook exactly once after two installs"
+    local retired_stop="python3 \"$WORK/home/.claude/hooks/check-reply.py\""
+    mkdir -p "$WORK/home/.claude/hooks"
+    ln -s "$WORK/ai-rules/hooks/check-reply.py" "$WORK/home/.claude/hooks/check-reply.py"
+    ln -s "$WORK/ai-rules/hooks/reread.py" "$WORK/home/.claude/hooks/reread.py"
+    jq -n --arg stop "$retired_stop" '{
+        hooks: {
+            Stop: [
+                {hooks: [{type: "command", command: "/usr/local/bin/notify-done"}]},
+                {hooks: [{type: "command", command: $stop, timeout: 10}]}
+            ]
+        }
+    }' > "$settings"
+    install
+    install
+    for retired in "$WORK/home/.claude/hooks/check-reply.py" "$WORK/home/.claude/hooks/reread.py"; do
+        { [ -e "$retired" ] || [ -L "$retired" ]; } && fail "$retired remains linked after install"
+    done
+    jq -e '[.hooks.Stop[]?.hooks[]?.command] == ["/usr/local/bin/notify-done"]' "$settings" >/dev/null ||
+        fail "settings.json did not prune check-reply.py while preserving other Stop hooks"
+
+    # When check-reply.py was the sole Stop hook, .hooks.Stop is removed cleanly.
+    jq -n --arg stop "$retired_stop" '{hooks: {Stop: [{hooks: [{type: "command", command: $stop, timeout: 10}]}]}}' > "$settings"
+    install
+    jq -e '.hooks | has("Stop") | not' "$settings" >/dev/null ||
+        fail "settings.json kept an empty Stop hook key after pruning check-reply.py"
 }
 
 test_contract_loads_at_session_start_and_only_the_length_cap_repeats() {
     fresh_repo
     local settings="$WORK/home/.claude/settings.json"
     local inject="python3 \"$WORK/home/.claude/hooks/inject-contract.py\""
-    # An earlier install registered both contract blocks on every prompt.
+    # Earlier installs registered two numbered blocks at SessionStart or UserPromptSubmit.
     mkdir -p "$WORK/home/.claude"
-    jq -n --arg one "$inject 1" --arg two "$inject 2" \
-        '{hooks: {UserPromptSubmit: [{hooks: [{type: "command", command: $one}, {type: "command", command: $two}]}]}}' \
-        > "$settings"
+    jq -n --arg one "$inject 1" --arg two "$inject 2" '{
+        hooks: {
+            SessionStart: [{hooks: [{type: "command", command: $one}, {type: "command", command: $two}]}],
+            UserPromptSubmit: [{hooks: [{type: "command", command: $one}, {type: "command", command: $two}]}]
+        }
+    }' > "$settings"
     install
     install
     local contract='[.[]?.hooks[].command | select(contains("inject-contract.py"))]'
-    jq -e --arg one "$inject 1" --arg two "$inject 2" "(.hooks.SessionStart | $contract) == [\$one, \$two]" "$settings" >/dev/null ||
-        fail "settings.json does not register both contract blocks exactly once as SessionStart hooks"
+    jq -e --arg cmd "$inject" "(.hooks.SessionStart | $contract) == [\$cmd]" "$settings" >/dev/null ||
+        fail "settings.json does not register inject-contract.py once as a SessionStart hook"
     jq -e --arg cap "$inject length_cap" "(.hooks.UserPromptSubmit | $contract) == [\$cap]" "$settings" >/dev/null ||
         fail "settings.json does not register only the length cap as the UserPromptSubmit hook"
 }
 
 test_pi_receives_global_rules_and_skills
 test_antigravity_receives_global_rules_and_skills
-test_stop_hook_is_registered_once
+test_custom_output_style_replaces_concise
+test_stop_hook_is_removed_while_preserving_other_stop_hooks
 test_contract_loads_at_session_start_and_only_the_length_cap_repeats
-test_reread_script_is_linked_for_the_contract
 test_public_mcp_servers_are_installed
 test_antigravity_mcp_config_preserves_other_keys
 test_empty_mcp_configs_are_populated
