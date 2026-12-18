@@ -34,21 +34,33 @@ test_public_mcp_servers_are_installed() {
     for config in "$WORK/home/.claude.json" "$WORK/home/.cursor/mcp.json"; do
         [ "$(jq -r '.mcpServers.Notion.url' "$config")" = "https://mcp.notion.com/mcp" ] ||
             fail "Notion is missing from $config"
-        jq -e '.mcpServers["Microsoft 365"] | not' "$config" >/dev/null 2>&1 ||
-            fail "Microsoft 365 is still present in $config"
+        [ "$(jq -r '.mcpServers["chrome-devtools"].args[1]' "$config")" = "chrome-devtools-mcp@1.17.0" ] ||
+            fail "chrome-devtools is not pinned to 1.17.0 in $config"
+        for removed in "Microsoft 365" Pendo k6; do
+            jq -e --arg s "$removed" '.mcpServers[$s] | not' "$config" >/dev/null 2>&1 ||
+                fail "$removed is still present in $config"
+        done
     done
     [ "$(jq -r '.mcp.Notion.url' "$WORK/home/.config/opencode/opencode.json")" = "https://mcp.notion.com/mcp" ] ||
         fail "Notion is missing from opencode.json"
-    jq -e '.mcp["Microsoft 365"] | not' "$WORK/home/.config/opencode/opencode.json" >/dev/null 2>&1 ||
-        fail "Microsoft 365 is still present in opencode.json"
+    [ "$(jq -r '.mcp["chrome-devtools"].command[2]' "$WORK/home/.config/opencode/opencode.json")" = "chrome-devtools-mcp@1.17.0" ] ||
+        fail "chrome-devtools is not pinned to 1.17.0 in opencode.json"
+    for removed in "Microsoft 365" Pendo k6; do
+        jq -e --arg s "$removed" '.mcp[$s] | not' "$WORK/home/.config/opencode/opencode.json" >/dev/null 2>&1 ||
+            fail "$removed is still present in opencode.json"
+    done
     jq -e '.mcpServers.Notion.url == "https://mcp.notion.com/mcp"
-        and .mcpServers.k6.command == "docker"
-        and (.mcpServers["Microsoft-365"] | not)' "$WORK/home/.pi/agent/mcp.json" >/dev/null 2>&1 ||
-        fail "Pi is missing expected public servers or still includes Microsoft-365"
+        and .mcpServers["chrome-devtools"].args[1] == "chrome-devtools-mcp@1.17.0"
+        and (.mcpServers["Microsoft-365"] | not)
+        and (.mcpServers.Pendo | not)
+        and (.mcpServers.k6 | not)' "$WORK/home/.pi/agent/mcp.json" >/dev/null 2>&1 ||
+        fail "Pi is missing expected public servers or still includes a removed server"
     jq -e '.mcpServers.Notion.url == "https://mcp.notion.com/mcp"
-        and .mcpServers.k6.command == "docker"
-        and (.mcpServers["Microsoft 365"] | not)' "$WORK/home/.gemini/config/mcp_config.json" >/dev/null 2>&1 ||
-        fail "Antigravity is missing expected public servers or still includes Microsoft 365"
+        and .mcpServers["chrome-devtools"].args[1] == "chrome-devtools-mcp@1.17.0"
+        and (.mcpServers["Microsoft 365"] | not)
+        and (.mcpServers.Pendo | not)
+        and (.mcpServers.k6 | not)' "$WORK/home/.gemini/config/mcp_config.json" >/dev/null 2>&1 ||
+        fail "Antigravity is missing expected public servers or still includes a removed server"
 }
 
 test_antigravity_mcp_config_preserves_other_keys() {
@@ -67,10 +79,10 @@ test_empty_mcp_configs_are_populated() {
     : > "$WORK/home/.gemini/config/mcp_config.json"
     printf ' \n' > "$WORK/home/.pi/agent/mcp.json"
     install
-    jq -e '.mcpServers.Notion.url == "https://mcp.notion.com/mcp" and .mcpServers.k6.command == "docker"' \
+    jq -e '.mcpServers.Notion.url == "https://mcp.notion.com/mcp" and .mcpServers.Context7.url == "https://mcp.context7.com/mcp"' \
         "$WORK/home/.gemini/config/mcp_config.json" >/dev/null 2>&1 ||
         fail "Antigravity mcp_config.json remained empty after install"
-    jq -e '.mcpServers.Notion.url == "https://mcp.notion.com/mcp" and .mcpServers.k6.command == "docker"' \
+    jq -e '.mcpServers.Notion.url == "https://mcp.notion.com/mcp" and .mcpServers.Context7.url == "https://mcp.context7.com/mcp"' \
         "$WORK/home/.pi/agent/mcp.json" >/dev/null 2>&1 ||
         fail "Pi mcp.json remained empty after install"
 }
