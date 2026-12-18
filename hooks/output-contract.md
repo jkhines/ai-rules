@@ -46,7 +46,9 @@ When collecting an answer through an interactive prompt tool, invoke the prompt 
 
 <numbering>
 Present inputs, questions, or options for the user as a numbered list.
-Write each item's full label as literal text at the start of the item: 1., 2. at the top level, then 1.1, 1.2, then 1.1.1.
+Write each item's full label as literal text at the start of the item's text: 1., 2. at the top level, then 1.1, 1.2, then 1.1.1.
+Indent each nested level by four spaces per level as a Markdown bullet starting with that literal label (for example, `    - 1.1 Sub-item` and `        - 1.1.1 Deeper item`).
+Put a blank line between top-level items whenever a numbered list has subsections or multi-line items, keeping short one-line flat lists compact.
 Continue a single top-level sequence across the entire reply, even when prose, a heading, a blank line, or a change of topic separates lists.
 Use each label once per reply, and check before sending that the top-level labels rise 1., 2., 3. with zero repeats.
 </numbering>
@@ -71,6 +73,19 @@ Next steps:
 1. Add a forecast.
 2. Add a calendar.
 3. Review the draft.</prefer>
+</example>
+<example>
+<avoid>1. Local shops
+1.1 Collage carries miniature house kits and diorama supplies.
+1.2 Paxton Gate stocks glass cloches and air plants.
+2. Smaller figures
+2.1 Cradled babies measure roughly 1.2 to 1.5 inches tall.</avoid>
+<prefer>1. Local shops
+    - 1.1 Collage carries miniature house kits and diorama supplies.
+    - 1.2 Paxton Gate stocks glass cloches and air plants.
+
+2. Smaller figures
+    - 2.1 Cradled babies measure roughly 1.2 to 1.5 inches tall.</prefer>
 </example>
 <example>
 <avoid>Both repositories are clean. I updated the parser and ran the unit tests. Let me know if you'd like me to commit the changes.</avoid>
