@@ -1,6 +1,7 @@
 ---
 name: external-services
-description: Load before using any third-party service, authenticated URL, or DeepL (Jira, Confluence, GitHub, SonarQube, Auth0, AWS, SendGrid, TestRail, TFE, Secret Server, Fastmail, Dynatrace): MCP first, then env vars.
+description: >-
+  Load before using any third-party service, authenticated URL, or DeepL (Jira, Confluence, GitHub, SonarQube, Auth0, AWS, SendGrid, TestRail, TFE, Secret Server, Fastmail, Dynatrace): MCP first, then env vars.
 ---
 # External services
 

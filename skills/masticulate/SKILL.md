@@ -1,6 +1,7 @@
 ---
 name: masticulate
-description: Walk through an existing list, diff, or plan one item at a time: show each item verbatim, ask for edits, and wait to proceed. Use when asked to "masticulate" or go "item by item".
+description: >-
+  Walk through an existing list, diff, or plan one item at a time: show each item verbatim, ask for edits, and wait to proceed. Use when asked to "masticulate" or go "item by item".
 ---
 # Masticulate
 
