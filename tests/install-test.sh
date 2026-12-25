@@ -36,6 +36,8 @@ test_public_mcp_servers_are_installed() {
             fail "Notion is missing from $config"
         [ "$(jq -r '.mcpServers["chrome-devtools"].args[1]' "$config")" = "chrome-devtools-mcp@1.17.0" ] ||
             fail "chrome-devtools is not pinned to 1.17.0 in $config"
+        [ "$(jq -r '.mcpServers["chrome-harness"].command' "$config")" = "chrome-harness-mcp" ] ||
+            fail "chrome-harness MCP server is missing from $config"
         for removed in "Microsoft 365" Pendo k6; do
             jq -e --arg s "$removed" '.mcpServers[$s] | not' "$config" >/dev/null 2>&1 ||
                 fail "$removed is still present in $config"
@@ -45,18 +47,22 @@ test_public_mcp_servers_are_installed() {
         fail "Notion is missing from opencode.json"
     [ "$(jq -r '.mcp["chrome-devtools"].command[2]' "$WORK/home/.config/opencode/opencode.json")" = "chrome-devtools-mcp@1.17.0" ] ||
         fail "chrome-devtools is not pinned to 1.17.0 in opencode.json"
+    [ "$(jq -r '.mcp["chrome-harness"].command[0]' "$WORK/home/.config/opencode/opencode.json")" = "chrome-harness-mcp" ] ||
+        fail "chrome-harness MCP server is missing from opencode.json"
     for removed in "Microsoft 365" Pendo k6; do
         jq -e --arg s "$removed" '.mcp[$s] | not' "$WORK/home/.config/opencode/opencode.json" >/dev/null 2>&1 ||
             fail "$removed is still present in opencode.json"
     done
     jq -e '.mcpServers.Notion.url == "https://mcp.notion.com/mcp"
         and .mcpServers["chrome-devtools"].args[1] == "chrome-devtools-mcp@1.17.0"
+        and .mcpServers["chrome-harness"].command == "chrome-harness-mcp"
         and (.mcpServers["Microsoft-365"] | not)
         and (.mcpServers.Pendo | not)
         and (.mcpServers.k6 | not)' "$WORK/home/.pi/agent/mcp.json" >/dev/null 2>&1 ||
         fail "Pi is missing expected public servers or still includes a removed server"
     jq -e '.mcpServers.Notion.url == "https://mcp.notion.com/mcp"
         and .mcpServers["chrome-devtools"].args[1] == "chrome-devtools-mcp@1.17.0"
+        and .mcpServers["chrome-harness"].command == "chrome-harness-mcp"
         and (.mcpServers["Microsoft 365"] | not)
         and (.mcpServers.Pendo | not)
         and (.mcpServers.k6 | not)' "$WORK/home/.gemini/config/mcp_config.json" >/dev/null 2>&1 ||
@@ -205,6 +211,32 @@ test_contract_loads_at_session_start_and_only_the_length_cap_repeats() {
         fail "settings.json does not register only the length cap as the UserPromptSubmit hook"
 }
 
+test_browser_tools_links_and_frontmatter_budget() {
+    fresh_repo
+    install
+    [ "$(readlink "$WORK/home/.local/bin/attach-chrome.sh")" = "$WORK/ai-rules/skills/browser-tools/scripts/attach-chrome.sh" ] ||
+        fail "attach-chrome.sh is not linked into ~/.local/bin"
+    [ "$(readlink "$WORK/home/.local/bin/chrome-harness")" = "$WORK/ai-rules/skills/browser-tools/scripts/chrome-harness" ] ||
+        fail "chrome-harness is not linked into ~/.local/bin"
+    [ "$(readlink "$WORK/home/.local/bin/chrome-harness-mcp")" = "$WORK/ai-rules/skills/browser-tools/scripts/chrome-harness-mcp.py" ] ||
+        fail "chrome-harness-mcp is not linked into ~/.local/bin"
+    [ "$(readlink "$WORK/home/.config/browser-harness/agent-workspace/agent_helpers.py")" = "$WORK/ai-rules/skills/browser-tools/scripts/agent_helpers.py" ] ||
+        fail "agent_helpers.py is not linked into ~/.config/browser-harness/agent-workspace"
+    python3 -c '
+import pathlib, sys
+for rel in ("skills/browser-tools/SKILL.md", "skills/external-services/SKILL.md"):
+    txt = pathlib.Path(sys.argv[1], rel).read_text()
+    fm = txt.split("---", 2)[1]
+    desc = " ".join(
+        line for line in fm.splitlines()
+        if not line.startswith("name:") and not line.startswith("disable-")
+    ).replace("description:", "").replace(">-", "").strip()
+    desc = " ".join(desc.split())
+    if len(desc) > 120:
+        sys.exit(f"{rel} description too long ({len(desc)} > 120): {desc}")
+' "$WORK/ai-rules" || fail "browser-tools or external-services frontmatter description exceeds 120-char Antigravity catalog budget"
+}
+
 test_pi_receives_global_rules_and_skills
 test_antigravity_receives_global_rules_and_skills
 test_custom_output_style_replaces_concise
@@ -215,6 +247,7 @@ test_antigravity_mcp_config_preserves_other_keys
 test_empty_mcp_configs_are_populated
 test_extra_skill_dirs_are_installed
 test_deleted_extra_skill_is_removed
+test_browser_tools_links_and_frontmatter_budget
 
 if [ "$FAILURES" -gt 0 ]; then
     echo "$FAILURES failure(s)."

@@ -270,9 +270,12 @@ for dir in "${SKILL_DIRS[@]}"; do
     create_opencode_skill_adapter "$skill" "$OPENCODE_COMMANDS_DIR/$skill.md"
 done
 
-# ~/.local/bin
-# The browser-tools skill owns the only supported way to attach browser-harness to Chrome.
+# ~/.local/bin and ~/.config/browser-harness/agent-workspace
+# The browser-tools skill owns the persistent Google Chrome connection, CLI, MCP server, and preloaded helpers.
 link "$REPO_DIR/skills/browser-tools/scripts/attach-chrome.sh" "$HOME/.local/bin/attach-chrome.sh"
+link "$REPO_DIR/skills/browser-tools/scripts/chrome-harness" "$HOME/.local/bin/chrome-harness"
+link "$REPO_DIR/skills/browser-tools/scripts/chrome-harness-mcp.py" "$HOME/.local/bin/chrome-harness-mcp"
+link "$REPO_DIR/skills/browser-tools/scripts/agent_helpers.py" "$HOME/.config/browser-harness/agent-workspace/agent_helpers.py"
 OLD_CHROME_LINK="$HOME/.local/bin/open-google-chrome-cdp.sh"
 if [ -L "$OLD_CHROME_LINK" ] && [ "$(readlink "$OLD_CHROME_LINK")" = "$REPO_DIR/scripts/open-google-chrome-cdp.sh" ]; then
     rm "$OLD_CHROME_LINK"

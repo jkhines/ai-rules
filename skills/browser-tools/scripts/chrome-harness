@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""Prefix-matchable CLI and shared runtime for persistent Google Chrome browser-harness automation.
+
+Keeps one persistent daemon (BU_NAME=google-chrome) attached to ~/.config/google-chrome/DevToolsActivePort
+for the lifetime of Google Chrome, isolating concurrent sessions with BH_OWNER and never closing the
+browser-level CDP WebSocket between interactions.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+DAEMON_NAME = "google-chrome"
+SCRIPT_DIR = Path(__file__).resolve().parent
+ATTACH_SCRIPT = SCRIPT_DIR / "attach-chrome.sh"
+_IDLE_VARS = ("BH_IDLE_EXIT", "BH_IDLE_TIMEOUT", "BH_OWNS_BROWSER", "BH_CLOSE_IDLE_TABS")
+
+
+def resolve_owner(explicit: str | None = None, env: dict[str, str] | None = None) -> str:
+    e = os.environ if env is None else env
+    raw = (
+        (explicit or "").strip()
+        or e.get("BH_OWNER", "").strip()
+        or e.get("ANTIGRAVITY_CONVERSATION_ID", "").strip()
+        or e.get("CLAUDE_CODE_SESSION_ID", "").strip()
+        or e.get("CODEX_THREAD_ID", "").strip()
+        or "default"
+    )
+    return raw
+
+
+def _runtime_env(owner: str, ws: str | None = None) -> dict[str, str]:
+    env = dict(os.environ)
+    for key in _IDLE_VARS:
+        env.pop(key, None)
+    local_bin = str(Path(env.get("HOME", str(Path.home()))) / ".local" / "bin")
+    path_entries = env.get("PATH", "").split(":")
+    if local_bin not in path_entries:
+        env["PATH"] = f"{env.get('PATH', '')}:{local_bin}".strip(":")
+    env["BU_NAME"] = DAEMON_NAME
+    env["BH_OWNER"] = owner
+    env["BH_UPDATE_CHECK"] = "0"
+    if ws:
+        env["BU_CDP_WS"] = ws
+    return env
+
+
+def _bh_home(env: dict[str, str]) -> Path:
+    raw = env.get("BH_HOME") or env.get("BROWSER_HARNESS_HOME")
+    if raw:
+        return Path(raw).expanduser()
+    xdg = env.get("XDG_CONFIG_HOME")
+    if xdg:
+        return Path(xdg).expanduser() / "browser-harness"
+    return Path(env.get("HOME", str(Path.home()))) / ".config" / "browser-harness"
+
+
+def _active_port_file(env: dict[str, str]) -> Path:
+    raw = env.get("CHROME_ACTIVE_PORT_FILE")
+    if raw:
+        return Path(raw).expanduser()
+    return Path(env.get("HOME", str(Path.home()))) / ".config" / "google-chrome" / "DevToolsActivePort"
+
+
+def _chrome_owns_port(port: str, env: dict[str, str]) -> bool:
+    res = subprocess.run(
+        ["ss", "-tlnpH", f"sport = :{port}"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return '(("chrome",' in (res.stdout or "")
+
+
+def _live_chrome_endpoint(env: dict[str, str]) -> tuple[str | None, str | None]:
+    port_file = _active_port_file(env)
+    try:
+        lines = port_file.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None, None
+    if len(lines) < 2:
+        return None, None
+    port, ws_path = lines[0].strip(), lines[1].strip()
+    if not port or not ws_path or not _chrome_owns_port(port, env):
+        return None, None
+    return port, f"ws://127.0.0.1:{port}{ws_path}"
+
+
+def _daemon_peer_ports(bh_home: Path, env: dict[str, str]) -> list[str]:
+    pid_file = bh_home / "runtime" / f"bu-{DAEMON_NAME}.pid"
+    try:
+        raw = pid_file.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    m = re.search(r"[0-9]+", raw)
+    if not m:
+        return []
+    tag = f"pid={m.group(0)},"
+    res = subprocess.run(
+        ["ss", "-tnpH", "state", "established"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    ports = set()
+    for line in (res.stdout or "").splitlines():
+        if tag not in line:
+            continue
+        cols = line.split()
+        if len(cols) >= 4 and ":" in cols[3]:
+            ports.add(cols[3].rsplit(":", 1)[-1])
+    return sorted(ports)
+
+
+def _warm_endpoint(env: dict[str, str]) -> str | None:
+    port, ws = _live_chrome_endpoint(env)
+    if not port or not ws:
+        return None
+    bh_home = _bh_home(env)
+    sock_file = bh_home / "runtime" / f"bu-{DAEMON_NAME}.sock"
+    if not sock_file.exists():
+        return None
+    if _daemon_peer_ports(bh_home, env) != [port]:
+        return None
+    return ws
+
+
+def ensure_attached(owner: str | None = None) -> tuple[bool, str, str]:
+    resolved_owner = resolve_owner(owner)
+    base_env = _runtime_env(resolved_owner)
+    ws = _warm_endpoint(base_env)
+    if ws:
+        return True, ws, ""
+    res = subprocess.run(
+        [str(ATTACH_SCRIPT), DAEMON_NAME],
+        env=base_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if res.returncode != 0:
+        msg = (res.stderr or res.stdout or "attach-chrome.sh failed").strip()
+        return False, "", msg
+    for token in (res.stdout or "").strip().split():
+        if token.startswith("BU_CDP_WS="):
+            return True, token.split("=", 1)[1], ""
+    return False, "", f"Unexpected attach-chrome.sh output: {(res.stdout or '').strip()}"
+
+
+def check_status(owner: str | None = None) -> tuple[bool, dict]:
+    resolved_owner = resolve_owner(owner)
+    base_env = _runtime_env(resolved_owner)
+    port, ws = _live_chrome_endpoint(base_env)
+    bh_home = _bh_home(base_env)
+    sock_exists = (bh_home / "runtime" / f"bu-{DAEMON_NAME}.sock").exists()
+    pid_exists = (bh_home / "runtime" / f"bu-{DAEMON_NAME}.pid").exists()
+    peers = _daemon_peer_ports(bh_home, base_env) if pid_exists else []
+    only_chrome = bool(port) and peers == [port]
+    doctor_report = None
+    doctor_ok = False
+    if ws and (sock_exists or pid_exists):
+        res = subprocess.run(
+            ["browser-harness", "doctor", "--json", "--require-existing-daemon"],
+            env=_runtime_env(resolved_owner, ws),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        try:
+            doctor_report = json.loads((res.stdout or "").strip() or "{}")
+        except ValueError:
+            doctor_report = {"raw": (res.stdout or "").strip(), "stderr": (res.stderr or "").strip()}
+        doctor_ok = res.returncode == 0 and bool(doctor_report.get("healthy"))
+    healthy = bool(port and only_chrome and doctor_ok)
+    return healthy, {
+        "healthy": healthy,
+        "daemon": DAEMON_NAME,
+        "owner": resolved_owner,
+        "chrome_port": int(port) if port and port.isdigit() else port,
+        "connected_only_to_chrome": only_chrome,
+        "peer_ports": peers,
+        "doctor": doctor_report,
+    }
+
+
+def exec_code(code: str, owner: str | None = None, timeout_s: float = 45.0) -> tuple[int, str, str]:
+    resolved_owner = resolve_owner(owner)
+    ok, ws, err = ensure_attached(resolved_owner)
+    if not ok:
+        return 1, "", err
+    timeout = max(1.0, min(float(timeout_s), 180.0))
+    try:
+        res = subprocess.run(
+            ["browser-harness"],
+            input=code,
+            env=_runtime_env(resolved_owner, ws),
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+        return res.returncode, res.stdout, res.stderr
+    except subprocess.TimeoutExpired as exc:
+        out = exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+        err_out = exc.stderr.decode("utf-8", errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+        return 124, out, f"{err_out}\nchrome-harness exec timed out after {timeout:g}s".strip()
+
+
+def release_owner(owner: str | None = None) -> tuple[int, dict]:
+    resolved_owner = resolve_owner(owner)
+    base_env = _runtime_env(resolved_owner)
+    ws = _warm_endpoint(base_env)
+    if not ws:
+        return 0, {"released": False, "daemon": DAEMON_NAME, "owner": resolved_owner, "detail": "daemon not attached"}
+    rc, out, err = exec_code("release_tabs()\n", owner=resolved_owner, timeout_s=10.0)
+    if rc != 0:
+        return rc, {"released": False, "daemon": DAEMON_NAME, "owner": resolved_owner, "error": (err or out).strip()}
+    return 0, {"released": True, "daemon": DAEMON_NAME, "owner": resolved_owner, "daemon_kept_alive": True}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="chrome-harness", description="Persistent Google Chrome browser-harness runner.")
+    sub = parser.add_subparsers(dest="subcommand", required=True)
+
+    p_exec = sub.add_parser("exec", help="Execute a Python file (or - for stdin, or -c CODE) in browser-harness.")
+    p_exec.add_argument("script", nargs="?", default="-", help="Path to Python script file, or - for stdin.")
+    p_exec.add_argument("-c", "--code", help="Inline Python code instead of a script file.")
+    p_exec.add_argument("--owner", help="Session owner identifier (defaults to conversation/session ID).")
+    p_exec.add_argument("--timeout", type=float, default=45.0, help="Execution timeout in seconds (default 45).")
+
+    p_status = sub.add_parser("status", help="Non-networked JSON health check for the persistent Chrome daemon.")
+    p_status.add_argument("--owner", help="Session owner identifier.")
+
+    p_ensure = sub.add_parser("ensure", help="Ensure the persistent Google Chrome daemon is attached.")
+    p_ensure.add_argument("--owner", help="Session owner identifier.")
+
+    p_release = sub.add_parser("release", help="Release this owner's unmarked tabs without stopping the Chrome daemon.")
+    p_release.add_argument("--owner", help="Session owner identifier.")
+
+    args = parser.parse_args(argv)
+    if args.subcommand == "status":
+        healthy, report = check_status(args.owner)
+        print(json.dumps(report, sort_keys=True))
+        return 0 if healthy else 1
+    if args.subcommand == "ensure":
+        ok, ws, err = ensure_attached(args.owner)
+        if not ok:
+            print(err, file=sys.stderr)
+            return 1
+        print(json.dumps({"ok": True, "daemon": DAEMON_NAME, "ws": ws, "owner": resolve_owner(args.owner)}, sort_keys=True))
+        return 0
+    if args.subcommand == "release":
+        rc, report = release_owner(args.owner)
+        print(json.dumps(report, sort_keys=True))
+        return rc
+    if args.subcommand == "exec":
+        if args.code is not None:
+            code = args.code
+        elif args.script == "-":
+            code = sys.stdin.read()
+        else:
+            code = Path(args.script).read_text(encoding="utf-8")
+        rc, out, err = exec_code(code, owner=args.owner, timeout_s=args.timeout)
+        if out:
+            sys.stdout.write(out)
+        if err:
+            sys.stderr.write(err)
+        return rc
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

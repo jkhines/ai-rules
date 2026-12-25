@@ -25,7 +25,7 @@ Editing `output-styles/direct.md` or `hooks/output-contract.md` takes effect imm
 ### Skills
 - **skills/agent-instructions/** - The AGENTS.md open standard for portable AI agent instructions.
 - **skills/ask-questions/** - Critiques a problem and the proposed approach, then ranks alternative approaches.
-- **skills/browser-tools/** - Browser tool selection and the canonical browser-harness attachment to the normal Google Chrome profile (`scripts/attach-chrome.sh`, linked to `~/.local/bin/attach-chrome.sh`).
+- **skills/browser-tools/** - Browser tool selection and persistent Google Chrome `browser-harness` automation (`scripts/attach-chrome.sh`, `scripts/chrome-harness`, and `scripts/chrome-harness-mcp.py` linked into `~/.local/bin/`, plus `scripts/agent_helpers.py` linked into `~/.config/browser-harness/agent-workspace/`).
 - **skills/clipboard/** - Copies the deliverable from the previous reply to the system clipboard, without the explanation around it.
 - **skills/commit-push/** - Commits and pushes changes following Conventional Commits v1.0.0.
 - **skills/evaluate/** - Evaluates a draft prompt before it runs, proposes an improved prompt, and asks which one to run.

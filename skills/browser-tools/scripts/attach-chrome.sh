@@ -1,14 +1,12 @@
 #!/usr/bin/env bash
-# Attach a browser-harness daemon to the user's normal Google Chrome profile and print its command prefix.
+# Attach one persistent browser-harness daemon (BU_NAME=google-chrome) to the user's normal Google Chrome
+# profile and print its command prefix. Concurrent sessions share that single approved Chrome connection
+# and isolate their tabs with BH_OWNER.
 #
 # Usage: attach-chrome.sh [daemon-name]
-#
-# Each task uses its own named daemon, so this script never stops a daemon that another task holds.
-# Pass the name printed by an earlier run to reconnect the same task after Chrome restarts.
-# browser-harness default discovery falls back to port 9222, where another Chromium browser can listen, so never rely on it.
 set -euo pipefail
 
-name="${1:-chrome-$(date +%s)-$$}"
+name="${1:-google-chrome}"
 if [[ ! "$name" =~ ^[A-Za-z0-9_-]{1,64}$ ]]; then
   printf 'Invalid daemon name: %s\n' "$name" >&2
   exit 2
@@ -18,11 +16,22 @@ if [[ -n "${BH_RUNTIME_DIR:-}" ]]; then
   exit 2
 fi
 
-# A run that times out while Chrome waits for the user's approval must be rerun with the same name.
-trap 'status=$?; [[ $status -eq 0 ]] || printf "To retry this task'"'"'s daemon, run: attach-chrome.sh %s\n" "$name" >&2' EXIT
+# Never let caller environment variables put an idle-exit timer on the user's Chrome session.
+unset BH_IDLE_EXIT BH_IDLE_TIMEOUT BH_OWNS_BROWSER BH_CLOSE_IDLE_TABS
 
-active_port_file="$HOME/.config/google-chrome/DevToolsActivePort"
-pid_file="$HOME/.config/browser-harness/runtime/bu-${name}.pid"
+bh_home="${BH_HOME:-${BROWSER_HARNESS_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/browser-harness}}"
+probe_file="$bh_home/runtime/.write-probe.$$"
+if ! mkdir -p "$bh_home/runtime" "$bh_home/tmp" 2>/dev/null || ! (: > "$probe_file") 2>/dev/null; then
+  printf 'Cannot write to %s (read-only or sandboxed filesystem). Use the chrome-harness MCP tools (chrome_exec, chrome_status, chrome_release) or rerun outside the terminal sandbox.\n' "$bh_home" >&2
+  exit 1
+fi
+rm -f "$probe_file"
+
+trap 'status=$?; [[ $status -eq 0 ]] || printf "To retry the persistent Chrome daemon, run: attach-chrome.sh %s\n" "$name" >&2' EXIT
+
+active_port_file="${CHROME_ACTIVE_PORT_FILE:-$HOME/.config/google-chrome/DevToolsActivePort}"
+pid_file="$bh_home/runtime/bu-${name}.pid"
+sock_file="$bh_home/runtime/bu-${name}.sock"
 
 chrome_owns_port() {
   ss -tlnpH "sport = :$1" 2>/dev/null | grep -q '(("chrome",'
@@ -35,11 +44,11 @@ live_port() {
   [[ -n "$port" ]] && chrome_owns_port "$port" && printf '%s\n' "$port"
 }
 
-# Print the remote port of every established connection that this task's daemon holds.
 daemon_peer_ports() {
   local pid
   [[ -r "$pid_file" ]] || return 0
-  pid="$(grep -oE '[0-9]+' "$pid_file" | head -n1)"
+  pid="$(grep -oE '[0-9]+' "$pid_file" | head -n1 || true)"
+  [[ -n "$pid" ]] || return 0
   ss -tnpH state established 2>/dev/null | awk -v tag="pid=${pid}," 'index($0, tag) { n = split($4, a, ":"); print a[n] }'
 }
 
@@ -49,8 +58,10 @@ connected_only_to() {
   [[ "$ports" == "$1" ]]
 }
 
-if browser-harness telemetry status 2>/dev/null | grep -q '"enabled": true'; then
-  browser-harness telemetry disable >/dev/null
+if ! grep -q '"enabled"[[:space:]]*:[[:space:]]*false' "$bh_home/telemetry.json" 2>/dev/null; then
+  if browser-harness telemetry status 2>/dev/null | grep -q '"enabled": true'; then
+    browser-harness telemetry disable >/dev/null
+  fi
 fi
 
 if ! live_port >/dev/null; then
@@ -67,13 +78,22 @@ port="$(live_port)" || {
 }
 ws="ws://127.0.0.1:${port}$(sed -n 2p "$active_port_file")"
 
-# A running daemon keeps its old connection, so restart this task's daemon when Chrome's port changed.
-if ! connected_only_to "$port"; then
+peers="$(daemon_peer_ports | sort -u)"
+if [[ "$peers" == "$port" && ( -S "$sock_file" || -e "$sock_file" ) ]]; then
+  if BU_NAME="$name" BU_CDP_WS="$ws" BH_UPDATE_CHECK=0 browser-harness doctor --json --require-existing-daemon >/dev/null 2>&1; then
+    printf 'BU_NAME=%s BU_CDP_WS=%s\n' "$name" "$ws"
+    exit 0
+  fi
+fi
+
+# Restart only when an existing daemon is actively connected to a different or stale port,
+# never when no peer socket exists yet (which would kill a parked Allow handshake).
+if [[ -n "$peers" && "$peers" != "$port" ]]; then
   BU_NAME="$name" browser-harness --reload >/dev/null 2>&1 || true
 fi
-BU_NAME="$name" BU_CDP_WS="$ws" browser-harness <<<'cdp("Browser.getVersion")' >/dev/null
+BU_NAME="$name" BU_CDP_WS="$ws" BH_UPDATE_CHECK=0 browser-harness <<<'cdp("Browser.getVersion")' >/dev/null
 
-# Vivaldi also reports a Chrome/ product string, so check the daemon's socket instead.
+# Vivaldi also reports a Chrome/ product string, so verify the daemon's established peer port.
 if ! connected_only_to "$port"; then
   printf 'The browser-harness daemon %s is not connected only to Google Chrome on port %s.\n' "$name" "$port" >&2
   exit 1
