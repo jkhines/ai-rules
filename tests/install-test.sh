@@ -237,6 +237,44 @@ for rel in ("skills/browser-tools/SKILL.md", "skills/external-services/SKILL.md"
 ' "$WORK/ai-rules" || fail "browser-tools or external-services frontmatter description exceeds 120-char Antigravity catalog budget"
 }
 
+test_antigravity_daemon_restarts_only_when_mcp_changes_and_idle() {
+    fresh_repo
+    local stub_bin="$WORK/stub-bin"
+    local log_file="$WORK/systemctl.log"
+    mkdir -p "$stub_bin" "$WORK/home/.local/bin"
+    cat > "$WORK/home/.local/bin/agy" <<'EOF'
+#!/usr/bin/env bash
+printf 'Active turns: %s\n' "${FAKE_ACTIVE_TURNS:-0}"
+EOF
+    cat > "$stub_bin/systemctl" <<EOF
+#!/usr/bin/env bash
+if [ "\$1 \$2 \$3" = "--user is-active --quiet" ]; then
+    exit 0
+fi
+printf '%s\n' "\$*" >> "$log_file"
+EOF
+    chmod +x "$WORK/home/.local/bin/agy" "$stub_bin/systemctl"
+
+    # First install changes mcp_config.json while daemon is idle -> restarts once.
+    PATH="$stub_bin:$PATH" FAKE_ACTIVE_TURNS=0 HOME="$WORK/home" "$WORK/ai-rules/install.sh" >"$WORK/install.log" 2>&1 ||
+        fail "install.sh failed with idle agy daemon"
+    [ "$(grep -c 'restart antigravity-cli-daemon.service' "$log_file" 2>/dev/null || true)" = "1" ] ||
+        fail "install.sh did not restart idle antigravity-cli-daemon.service when mcp_config.json changed"
+
+    # Second install with unchanged mcp_config.json -> does not restart again.
+    PATH="$stub_bin:$PATH" FAKE_ACTIVE_TURNS=0 HOME="$WORK/home" "$WORK/ai-rules/install.sh" >>"$WORK/install.log" 2>&1 ||
+        fail "second install.sh failed"
+    [ "$(grep -c 'restart antigravity-cli-daemon.service' "$log_file" 2>/dev/null || true)" = "1" ] ||
+        fail "install.sh restarted antigravity-cli-daemon.service when mcp_config.json did not change"
+
+    # Change mcp_config.json while an active turn is running -> skips restart.
+    printf '%s\n' '{"mcpServers":{}}' > "$WORK/home/.gemini/config/mcp_config.json"
+    PATH="$stub_bin:$PATH" FAKE_ACTIVE_TURNS=1 HOME="$WORK/home" "$WORK/ai-rules/install.sh" >>"$WORK/install.log" 2>&1 ||
+        fail "install.sh failed with active turn"
+    [ "$(grep -c 'restart antigravity-cli-daemon.service' "$log_file" 2>/dev/null || true)" = "1" ] ||
+        fail "install.sh restarted antigravity-cli-daemon.service during an active turn"
+}
+
 test_pi_receives_global_rules_and_skills
 test_antigravity_receives_global_rules_and_skills
 test_custom_output_style_replaces_concise
@@ -248,6 +286,7 @@ test_empty_mcp_configs_are_populated
 test_extra_skill_dirs_are_installed
 test_deleted_extra_skill_is_removed
 test_browser_tools_links_and_frontmatter_budget
+test_antigravity_daemon_restarts_only_when_mcp_changes_and_idle
 
 if [ "$FAILURES" -gt 0 ]; then
     echo "$FAILURES failure(s)."

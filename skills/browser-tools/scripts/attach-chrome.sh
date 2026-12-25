@@ -19,6 +19,11 @@ fi
 # Never let caller environment variables put an idle-exit timer on the user's Chrome session.
 unset BH_IDLE_EXIT BH_IDLE_TIMEOUT BH_OWNS_BROWSER BH_CLOSE_IDLE_TABS
 
+case ":${PATH:-}:" in
+  *":$HOME/.local/bin:"*) ;;
+  *) PATH="${PATH:+$PATH:}$HOME/.local/bin"; export PATH ;;
+esac
+
 bh_home="${BH_HOME:-${BROWSER_HARNESS_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/browser-harness}}"
 probe_file="$bh_home/runtime/.write-probe.$$"
 if ! mkdir -p "$bh_home/runtime" "$bh_home/tmp" 2>/dev/null || ! (: > "$probe_file") 2>/dev/null; then
@@ -65,7 +70,12 @@ if ! grep -q '"enabled"[[:space:]]*:[[:space:]]*false' "$bh_home/telemetry.json"
 fi
 
 if ! live_port >/dev/null; then
-  setsid google-chrome >/dev/null 2>&1 &
+  chrome_bin="$(command -v google-chrome || command -v google-chrome-stable || true)"
+  if [[ -z "$chrome_bin" ]]; then
+    printf 'Neither google-chrome nor google-chrome-stable was found on PATH.\n' >&2
+    exit 1
+  fi
+  setsid "$chrome_bin" >/dev/null 2>&1 &
   for _ in $(seq 1 100); do
     live_port >/dev/null && break
     sleep 0.2

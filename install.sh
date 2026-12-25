@@ -125,6 +125,24 @@ create_opencode_skill_adapter() {
     echo "Created OpenCode skill adapter: $dest"
 }
 
+restart_idle_antigravity_daemon() {
+    local agy_bin="$HOME/.local/bin/agy"
+    command -v systemctl >/dev/null 2>&1 || return 0
+    [ -x "$agy_bin" ] || return 0
+    systemctl --user is-active --quiet antigravity-cli-daemon.service 2>/dev/null || return 0
+    if timeout 5s "$agy_bin" server status 2>/dev/null | grep -qx 'Active turns: 0'; then
+        if systemctl --user restart antigravity-cli-daemon.service; then
+            echo "Restarted idle antigravity-cli-daemon.service to reload MCP configuration"
+        else
+            echo "WARN: failed to restart antigravity-cli-daemon.service" >&2
+        fi
+    else
+        echo "OK: antigravity-cli-daemon.service has active turns; new MCP config will load on next daemon restart"
+    fi
+}
+
+PREV_AGY_MCP="$(cat "$ANTIGRAVITY_DIR/mcp_config.json" 2>/dev/null || true)"
+
 # Sync MCP servers from mcp.json into generated app configs.
 "$REPO_DIR/mcp.sh"
 
@@ -280,6 +298,10 @@ OLD_CHROME_LINK="$HOME/.local/bin/open-google-chrome-cdp.sh"
 if [ -L "$OLD_CHROME_LINK" ] && [ "$(readlink "$OLD_CHROME_LINK")" = "$REPO_DIR/scripts/open-google-chrome-cdp.sh" ]; then
     rm "$OLD_CHROME_LINK"
     echo "Removed retired link: $OLD_CHROME_LINK"
+fi
+
+if [ "$(cat "$ANTIGRAVITY_DIR/mcp_config.json" 2>/dev/null || true)" != "$PREV_AGY_MCP" ]; then
+    restart_idle_antigravity_daemon
 fi
 
 echo "Done."

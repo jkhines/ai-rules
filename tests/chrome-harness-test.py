@@ -2,6 +2,7 @@
 """Behavior tests for browser-tools automation: attach-chrome.sh, chrome-harness, chrome-harness-mcp.py, and agent_helpers.py."""
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -24,7 +25,7 @@ def _write_exe(path: Path, body: str) -> None:
     path.chmod(0o755)
 
 
-class AttachChromeTests(unittest.TestCase):
+class HarnessFixture(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name)
@@ -134,6 +135,8 @@ if stdin:
         env.update(extra)
         return env
 
+
+class AttachChromeTests(HarnessFixture):
     def test_fails_fast_when_runtime_dir_is_read_only_without_launching_chrome(self):
         rt = self.home / ".config" / "browser-harness" / "runtime"
         rt.chmod(0o500)
@@ -217,8 +220,42 @@ elif "-tnpH" in args:
         reloads = [c for c in self._calls() if "--reload" in c.get("args", [])]
         self.assertEqual(len(reloads), 1)
 
+    def test_cachyos_minimal_path_finds_local_bin_and_google_chrome_stable(self):
+        # Move browser-harness to ~/.local/bin (omitted from PATH on non-login CachyOS shells)
+        # and expose only google-chrome-stable (Arch/CachyOS AUR package binary).
+        local_bin = self.home / ".local" / "bin"
+        local_bin.mkdir(parents=True, exist_ok=True)
+        (self.bin_dir / "browser-harness").rename(local_bin / "browser-harness")
+        (self.bin_dir / "google-chrome").unlink()
+        chrome_flag = self.root / "chrome_launched"
+        _write_exe(
+            self.bin_dir / "google-chrome-stable",
+            f"#!/usr/bin/env python3\nimport pathlib\npathlib.Path({str(chrome_flag)!r}).write_text('1')\n",
+        )
+        _write_exe(
+            self.bin_dir / "ss",
+            f"""#!/usr/bin/env python3
+import pathlib, sys
+args = " ".join(sys.argv[1:])
+if "-tlnpH" in args and ":39141" in args and pathlib.Path({str(chrome_flag)!r}).exists():
+    print('0 128 127.0.0.1:39141 0.0.0.0:* users:(("chrome",pid=1111,fd=9))')
+elif "-tnpH" in args:
+    print('0 0 127.0.0.1:55000 127.0.0.1:39141 users:(("python3",pid=4242,fd=7))')
+""",
+        )
+        sys_bin = self.root / "sys-bin"
+        sys_bin.mkdir(parents=True, exist_ok=True)
+        for tool in ("bash", "sh", "env", "sed", "grep", "awk", "head", "sort", "rm", "mkdir", "cat", "seq", "sleep", "setsid", "python3"):
+            resolved = shutil.which(tool)
+            self.assertIsNotNone(resolved, f"Missing required system utility for test: {tool}")
+            (sys_bin / tool).symlink_to(resolved)
+        cachy_env = self._env(PATH=f"{self.bin_dir}:{sys_bin}")
+        res = subprocess.run([str(ATTACH_SCRIPT)], env=cachy_env, capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertTrue(chrome_flag.exists())
 
-class ChromeHarnessCliTests(AttachChromeTests):
+
+class ChromeHarnessCliTests(HarnessFixture):
     def test_cli_exec_uses_persistent_daemon_isolates_owner_and_never_reloads(self):
         script = self.root / "job.py"
         script.write_text("# PRINT_ENV\nprint('hello')\n", encoding="utf-8")
@@ -281,7 +318,7 @@ class ChromeHarnessCliTests(AttachChromeTests):
         self.assertEqual([c for c in self._calls() if "--reload" in c.get("args", [])], [])
 
 
-class ChromeHarnessMcpTests(AttachChromeTests):
+class ChromeHarnessMcpTests(HarnessFixture):
     def _rpc_session(self, messages):
         stdin_data = "\n".join(json.dumps(m, separators=(",", ":")) for m in messages) + "\n"
         res = subprocess.run(
