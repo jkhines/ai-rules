@@ -8,9 +8,12 @@ description: >-
 Before any interaction with a third-party service or API, resolve in this order.
 
 1. Use the service's MCP server when one is available (check via `ToolSearch`), except for two cases that require direct API calls: reading Jira custom field values (which `Atlassian-MCP-Server` strips from `getJiraIssue` and `searchJiraIssuesUsingJql` responses) and reading or sending Fastmail mail or contacts (use `FASTMAIL_API_TOKEN` against JMAP; use the Fastmail MCP server only for calendars). For all other Jira and Confluence work, use `Atlassian-MCP-Server`.
-2. Otherwise use environment variables and direct API calls:
-   - Never attempt unauthenticated requests, browser-based login, public URLs, OAuth flows, or prompt the user for credentials that exist in the environment. If a required variable is not set, say so and stop.
-   - Read credential values with `env | grep VAR_NAME | cut -d= -f2-`, not `$VAR` or `echo "$VAR"` (which may appear empty under shell sandboxing). Pass them via command substitution, e.g. `"$(env | grep TFE_TOKEN | cut -d= -f2-)"`.
+2. Otherwise inject credentials per command with `with-secret` (when on `PATH`) and call the API directly:
+   - Never attempt unauthenticated requests, browser-based login, public URLs, OAuth flows, or prompt the user for credentials that `with-secret` or the environment already provides. If `with-secret` fails because a required variable is missing, say so and stop.
+   - Wrap only the single command that needs credentials, using `--service <service>` (run `with-secret --list-services` for presets) or `--var VAR_NAME`, so secrets are never exported into the long-lived shell:
+     - Shell command example: `with-secret --service tfe -- sh -c 'curl -sS -H "Authorization: Bearer $TFE_TOKEN" ...'` (keep outer single quotes so `$VAR` expands only inside the wrapped child shell).
+     - Script example: `with-secret --service confluence -- python3 script.py` (where the script reads `os.environ["VAR"]`).
+   - Never print raw credential values or assign them to persistent variables in the parent shell. If `with-secret` is unavailable on `PATH`, check whether the required variables are already set in the child process environment via `os.environ` or `env | grep VAR_NAME | cut -d= -f2-`.
 
 ## Environment variables
 
@@ -40,7 +43,7 @@ Use these for their respective services:
 | Dynatrace | `DYNATRACE_BASE_URL` (production), `DYNATRACE_QA_BASE_URL` (QA), `DYNATRACE_TOKEN` |
 
 - Assume Cloud-hosted services unless told otherwise. Use the latest stable API version (confirm with Context7 via `CONTEXT7_KEY`). Always handle pagination; never assume one response contains all results.
-- If a service is not listed, check for an MCP server first (`ToolSearch`), then the environment (`env | grep -i <service>`).
+- If a service is not listed, check for an MCP server first (`ToolSearch`), run `with-secret --list-services`, or pass explicit `--var <NAME>` flags to `with-secret`.
 
 ## Authentication (when not using MCP)
 
