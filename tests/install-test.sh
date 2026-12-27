@@ -160,6 +160,17 @@ test_custom_output_style_replaces_concise() {
         fail "settings.json does not set outputStyle to Direct"
 }
 
+test_remote_control_starts_with_every_session() {
+    fresh_repo
+    local settings="$WORK/home/.claude/settings.json"
+    mkdir -p "$WORK/home/.claude"
+    printf '%s\n' '{"theme": "dark"}' > "$settings"
+    install
+    install
+    jq -e '.remoteControlAtStartup == true and .theme == "dark"' "$settings" >/dev/null ||
+        fail "settings.json does not enable remoteControlAtStartup while preserving other keys"
+}
+
 test_stop_hook_is_removed_while_preserving_other_stop_hooks() {
     fresh_repo
     local settings="$WORK/home/.claude/settings.json"
@@ -278,6 +289,7 @@ EOF
 test_pi_receives_global_rules_and_skills
 test_antigravity_receives_global_rules_and_skills
 test_custom_output_style_replaces_concise
+test_remote_control_starts_with_every_session
 test_stop_hook_is_removed_while_preserving_other_stop_hooks
 test_contract_loads_at_session_start_and_only_the_length_cap_repeats
 test_public_mcp_servers_are_installed

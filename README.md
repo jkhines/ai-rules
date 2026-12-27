@@ -61,6 +61,7 @@ After a change to `install.sh`, run `tests/install-test.sh`. It installs a copy 
 - Writes global rules to `~/.claude/CLAUDE.md` (see [Global rules file](#global-rules-file))
 - Symlinks all skills into `~/.claude/skills/` and the `Direct` output style into `~/.claude/output-styles/`
 - Configures the custom statusline, `Direct` output style, and prompt-time output-conformance hooks in `~/.claude/settings.json`
+- Enables Remote Control for every interactive Claude Code session through `remoteControlAtStartup` in `~/.claude/settings.json`
 - Links `~/.claude.json` to configure MCP servers from `mcp.json`
 
 ### Cursor

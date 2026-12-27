@@ -212,6 +212,7 @@ if command -v jq >/dev/null 2>&1; then
             | map(select((.hooks // []) | length > 0));
         .statusLine = {"type": "command", "command": $cmd}
         | .outputStyle = $style
+        | .remoteControlAtStartup = true
         | .hooks //= {}
         | .hooks.UserPromptSubmit = ((.hooks.UserPromptSubmit // []) | prune($inject) | prune($inject1) | prune($inject2) | prune($remind))
             + [{"hooks": [{"type": "command", "command": $remind, "timeout": 5}]}]
@@ -226,8 +227,9 @@ if command -v jq >/dev/null 2>&1; then
     mv "${CLAUDE_SETTINGS}.tmp" "$CLAUDE_SETTINGS"
     echo "Configured statusLine in $CLAUDE_SETTINGS -> $STATUSLINE_LINK"
     echo "Configured Direct outputStyle and SessionStart/UserPromptSubmit hooks in $CLAUDE_SETTINGS"
+    echo "Enabled Remote Control for every interactive session in $CLAUDE_SETTINGS"
 else
-    echo "WARN: jq not found; skipping statusLine, outputStyle, and hook configuration in $CLAUDE_SETTINGS"
+    echo "WARN: jq not found; skipping statusLine, outputStyle, Remote Control, and hook configuration in $CLAUDE_SETTINGS"
 fi
 
 # ~/.cursor
