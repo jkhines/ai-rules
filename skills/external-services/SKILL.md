@@ -37,6 +37,7 @@ Before any interaction with a third-party service or API, resolve in this order.
 | SonarQube Cloud | `sonarcloud`, `sonarcloud-api` | `https://sonarcloud.io`, `https://api.sonarcloud.io` |
 | Dynatrace | `dynatrace` (production), `dynatrace-qa` (QA) | The tenant host |
 | TestRail | `testrail` | The TestRail host |
+| GitHub | `github-work`, `github-personal` | `https://api.github.com` |
 
 ## Environment variables
 
@@ -46,7 +47,7 @@ Use these with `with-secret` for their respective services:
 |---|---|
 | Jira Cloud | `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN` |
 | Confluence Cloud | `CONFLUENCE_BASE_URL`, `CONFLUENCE_EMAIL`, `CONFLUENCE_API_TOKEN` |
-| GitHub | `GITHUB_PAT` |
+| GitHub | `GITHUB_WORK_TOKEN`, `GITHUB_PERSONAL_TOKEN`, `GITHUB_PAT` |
 | SonarQube | `SONAR_TOKEN` |
 | DeepL | `DEEPL_AUTH_KEY` |
 | Lucidchart | `LUCID_API_KEY` |
@@ -70,8 +71,7 @@ Use these with `with-secret` for their respective services:
 
 - Jira / Confluence: the `atlassian` route serves both, Jira under `/rest/...` and Confluence under `/wiki/...`. With `with-secret`: HTTP Basic Auth, `*_EMAIL` as username and `*_API_TOKEN` as password; use `*_BASE_URL` as the host, never a hand-built URL.
 - Confluence content reads: never run naive regex tag stripping on `storage` format XML, because it silently erases self-closing `@mention` elements (`<ac:link><ri:user ri:account-id="..." /></ac:link>`) and attribute-only tags (`<time datetime="..."/>`, `<ac:task-status>`, `<ri:page>`). Prefer `body-format=markdown` or `atlas_doc_format` on v2 endpoints (v2 rejects `view`), or `expand=body.view` / `body.export_view` on v1 endpoints; when reading `storage` XML directly, parse it and resolve every `<ri:user ri:account-id="...">` to `@DisplayName` via `GET /wiki/rest/api/user?accountId=...` (or keep `@accountId` on lookup failure) while preserving attribute-only tags.
-- GitHub: prefer the `gh` CLI; fall back to the raw API with `GITHUB_PAT` as Bearer token only when `gh` cannot do it.
-- GitHub: when a `gh` command fails with a permission, not-found, or SSO error, run `gh auth status`. If another signed-in account belongs to the repository's organization, run `gh auth switch` to that account and retry. Never override the account with `GH_TOKEN`.
+- GitHub: read through the `github-work` route (work organization and public repositories) or the `github-personal` route (when enabled for private personal repositories) on the credential proxy (`GET` and `HEAD` only, sending `Accept: application/vnd.github+json` and routing `Link` pagination URLs back through the same proxy route). Do not default to the `gh` CLI, which has no standing keyring login. Because the GitHub proxy routes are read-only, GitHub API writes belong to the user unless `with-secret` injects an explicit `GITHUB_PAT` for that command.
 - SonarQube: read through the `sonarcloud` and `sonarcloud-api` routes. With `with-secret`: `SONAR_TOKEN` as Bearer token.
 - DeepL: load the `translate` skill first. Use the `translate` command line tool when it is on `PATH`, or call the DeepL API through the `deepl` route when no file is involved. When neither is available, state that DeepL is unavailable before answering, and label the result as an agent translation rather than DeepL output.
 - TestRail: API v2 base path `/index.php?/api/v2/` on the `testrail` route. With `with-secret`: HTTP Basic Auth against `TESTRAIL_URL` as the host, `TESTRAIL_USERNAME` (account email) as username and `TESTRAIL_API_KEY` as password.
