@@ -235,7 +235,7 @@ test_browser_tools_links_and_frontmatter_budget() {
         fail "agent_helpers.py is not linked into ~/.config/browser-harness/agent-workspace"
     python3 -c '
 import pathlib, sys
-for rel in ("skills/browser-tools/SKILL.md", "skills/external-services/SKILL.md"):
+for rel in ("skills/browser-tools/SKILL.md",):
     txt = pathlib.Path(sys.argv[1], rel).read_text()
     fm = txt.split("---", 2)[1]
     desc = " ".join(
@@ -245,7 +245,7 @@ for rel in ("skills/browser-tools/SKILL.md", "skills/external-services/SKILL.md"
     desc = " ".join(desc.split())
     if len(desc) > 120:
         sys.exit(f"{rel} description too long ({len(desc)} > 120): {desc}")
-' "$WORK/ai-rules" || fail "browser-tools or external-services frontmatter description exceeds 120-char Antigravity catalog budget"
+' "$WORK/ai-rules" || fail "browser-tools frontmatter description exceeds 120-char Antigravity catalog budget"
 }
 
 test_antigravity_daemon_restarts_only_when_mcp_changes_and_idle() {

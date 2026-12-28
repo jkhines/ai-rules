@@ -31,7 +31,6 @@ Editing `output-styles/direct.md` or `hooks/output-contract.md` takes effect imm
 - **skills/evaluate/** - Evaluates a draft prompt before it runs, proposes an improved prompt, and asks which one to run.
 - **skills/explicit-gemini/** - Rewrites text against the Explicit rules using Gemini 4 Neon Medium through Google Antigravity.
 - **skills/explicit/** - Rewrites text so that every reference, reasoning step, and claim can be understood from visible text.
-- **skills/external-services/** - Credentials, environment variables, and API conventions for third-party services.
 - **skills/humanize/** - Audits writing for AI patterns; detect, rewrite, or edit modes.
 - **skills/masticulate/** - Walks through an existing numbered list one item at a time.
 - **skills/quiz/** - Builds a mnemonic recall scaffold and quizzes one prompt at a time.
